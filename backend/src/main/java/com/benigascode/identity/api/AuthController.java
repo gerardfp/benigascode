@@ -2,6 +2,7 @@ package com.benigascode.identity.api;
 
 import com.benigascode.common.exception.ValidationException;
 import com.benigascode.content.dto.GitHubUserProfile;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.content.service.GitHubOAuthService;
 import com.benigascode.identity.domain.Role;
 import com.benigascode.identity.domain.User;
@@ -37,19 +38,22 @@ public class AuthController {
     private final TeacherInvitationService invitationService;
     private final GitHubOAuthService gitHubOAuthService;
     private final AuthorizedTeacherService authorizedTeacherService;
+    private final ExamAccessService examAccessService;
 
     public AuthController(AuthenticationManager authenticationManager,
                           UserService userService,
                           UserRepository userRepository,
                           TeacherInvitationService invitationService,
                           GitHubOAuthService gitHubOAuthService,
-                          AuthorizedTeacherService authorizedTeacherService) {
+                          AuthorizedTeacherService authorizedTeacherService,
+                          ExamAccessService examAccessService) {
         this.authenticationManager = authenticationManager;
         this.userService = userService;
         this.userRepository = userRepository;
         this.invitationService = invitationService;
         this.gitHubOAuthService = gitHubOAuthService;
         this.authorizedTeacherService = authorizedTeacherService;
+        this.examAccessService = examAccessService;
     }
 
     @PostMapping("/auth/login")
@@ -65,7 +69,7 @@ public class AuthController {
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, sc);
 
         User user = userService.getCurrentUser();
-        return ResponseEntity.ok(UserDTO.fromEntity(user));
+        return ResponseEntity.ok(UserDTO.fromEntity(user, examAccessService.isStudentInExamMode(user)));
     }
 
     @PostMapping("/auth/logout")
@@ -81,7 +85,7 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<UserDTO> me() {
         User user = userService.getCurrentUser();
-        return ResponseEntity.ok(UserDTO.fromEntity(user));
+        return ResponseEntity.ok(UserDTO.fromEntity(user, examAccessService.isStudentInExamMode(user)));
     }
 
     // ==================== VALIDACIÓN DE INVITACIÓN ====================
@@ -237,7 +241,7 @@ public class AuthController {
         HttpSession session = httpRequest.getSession(true);
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, sc);
 
-        return ResponseEntity.ok(UserDTO.fromEntity(user));
+        return ResponseEntity.ok(UserDTO.fromEntity(user, examAccessService.isStudentInExamMode(user)));
     }
 }
 

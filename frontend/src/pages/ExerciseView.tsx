@@ -1104,7 +1104,16 @@ export const ExerciseView: React.FC = () => {
   if (!exercise) {
     return (
       <div className="app-container">
-        {errorMsg ? <div className="card" style={{ color: '#b91c1c' }}>{errorMsg}</div> : <p>Cargando ejercicio...</p>}
+        {errorMsg ? (
+          <div role="alert" className="card" style={{ textAlign: 'center', padding: '2rem', maxWidth: 480, margin: '0 auto' }}>
+            <p style={{ color: '#b91c1c', fontWeight: 600, margin: '0 0 1.25rem' }}>{errorMsg}</p>
+            <Link to="/" className="btn-primary" style={{ textDecoration: 'none' }}>
+              Volver
+            </Link>
+          </div>
+        ) : (
+          <p>Cargando ejercicio...</p>
+        )}
       </div>
     );
   }

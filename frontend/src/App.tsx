@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import React, { useEffect, useState, useCallback } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { User } from './types';
 import { api } from './services/api';
 import { Navbar } from './components/Navbar';
@@ -26,9 +26,75 @@ import { TeacherStudentsView } from './pages/TeacherStudentsView';
 import { TeacherAdminView } from './pages/TeacherAdminView';
 import { TeacherLiveView } from './pages/TeacherLiveView';
 
+const StudentExamStateSync: React.FC<{
+  user: User | null;
+  onRefreshUser: () => void;
+}> = ({ user, onRefreshUser }) => {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!user || user.role !== 'STUDENT') return;
+    onRefreshUser();
+  }, [location.pathname, user?.id, user?.role, onRefreshUser]);
+
+  useEffect(() => {
+    if (!user || user.role !== 'STUDENT') return;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        onRefreshUser();
+      }
+    };
+    const handleForceRefresh = () => {
+      onRefreshUser();
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        onRefreshUser();
+      }
+    }, 20000);
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('benigascode:refresh-me', handleForceRefresh);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('benigascode:refresh-me', handleForceRefresh);
+    };
+  }, [user?.id, user?.role, onRefreshUser]);
+
+  return null;
+};
+
 export const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const refreshMe = useCallback(() => {
+    api.getMe()
+      .then((fresh) => {
+        setUser((prev) => {
+          if (
+            prev &&
+            prev.id === fresh.id &&
+            prev.role === fresh.role &&
+            Boolean(prev.examMode) === Boolean(fresh.examMode) &&
+            prev.fullName === fresh.fullName &&
+            prev.avatarUrl === fresh.avatarUrl
+          ) {
+            return prev;
+          }
+          return fresh;
+        });
+      })
+      .catch(() => {
+        // Ignorar fallos transitorios de red durante el refresco en segundo plano
+      });
+  }, []);
 
   useEffect(() => {
     api.getMe()
@@ -45,8 +111,11 @@ export const App: React.FC = () => {
     );
   }
 
+  const isStudentInExam = Boolean(user && user.role === 'STUDENT' && user.examMode);
+
   return (
     <BrowserRouter>
+      <StudentExamStateSync user={user} onRefreshUser={refreshMe} />
       <Navbar user={user} onLogout={() => setUser(null)} />
       <main>
         <Routes>
@@ -84,7 +153,7 @@ export const App: React.FC = () => {
               ) : user.role === 'TEACHER' || user.role === 'ADMIN' ? (
                 <Navigate to="/teacher" replace />
               ) : (
-                <StudentDashboard />
+                <StudentDashboard examMode={isStudentInExam} />
               )
             }
           />
@@ -94,11 +163,19 @@ export const App: React.FC = () => {
           />
           <Route
             path="/collections"
-            element={user ? <StudentCollectionsView /> : <Navigate to="/login" replace />}
+            element={
+              !user ? (
+                <Navigate to="/login" replace />
+              ) : isStudentInExam ? (
+                <Navigate to="/" replace />
+              ) : (
+                <StudentCollectionsView />
+              )
+            }
           />
           <Route
             path="/collections/:collectionId"
-            element={user ? <CollectionDetailView /> : <Navigate to="/login" replace />}
+            element={user ? <CollectionDetailView examMode={isStudentInExam} /> : <Navigate to="/login" replace />}
           />
           <Route
             path="/collections/:collectionId/exercise/:exerciseId"
@@ -110,19 +187,51 @@ export const App: React.FC = () => {
           />
           <Route
             path="/history"
-            element={user ? <StudentHistoryView /> : <Navigate to="/login" replace />}
+            element={
+              !user ? (
+                <Navigate to="/login" replace />
+              ) : isStudentInExam ? (
+                <Navigate to="/" replace />
+              ) : (
+                <StudentHistoryView />
+              )
+            }
           />
           <Route
             path="/progress"
-            element={user ? <StudentInsightsView /> : <Navigate to="/login" replace />}
+            element={
+              !user ? (
+                <Navigate to="/login" replace />
+              ) : isStudentInExam ? (
+                <Navigate to="/" replace />
+              ) : (
+                <StudentInsightsView />
+              )
+            }
           />
           <Route
             path="/activity/:activityId/exercise/:exerciseId"
-            element={user ? <ExerciseView /> : <Navigate to="/login" replace />}
+            element={
+              !user ? (
+                <Navigate to="/login" replace />
+              ) : isStudentInExam ? (
+                <Navigate to="/" replace />
+              ) : (
+                <ExerciseView />
+              )
+            }
           />
           <Route
             path="/export"
-            element={user ? <StudentExportView /> : <Navigate to="/login" replace />}
+            element={
+              !user ? (
+                <Navigate to="/login" replace />
+              ) : isStudentInExam ? (
+                <Navigate to="/" replace />
+              ) : (
+                <StudentExportView />
+              )
+            }
           />
 
           {/* Rutas de Profesor */}

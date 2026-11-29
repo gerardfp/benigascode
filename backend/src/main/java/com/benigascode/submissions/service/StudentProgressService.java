@@ -11,6 +11,7 @@ import com.benigascode.content.repository.CollectionRepository;
 import com.benigascode.content.repository.CollectionVersionRepository;
 import com.benigascode.content.repository.ExerciseRepository;
 import com.benigascode.content.repository.ExerciseVersionRepository;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.evaluation.domain.Evaluation;
 import com.benigascode.evaluation.domain.TestResult;
 import com.benigascode.evaluation.repository.EvaluationRepository;
@@ -65,6 +66,7 @@ public class StudentProgressService {
     private final StudentTagRepository studentTagRepository;
     private final ContextService contextService;
     private final UserRepository userRepository;
+    private final ExamAccessService examAccessService;
     private final ObjectMapper objectMapper;
 
     public StudentProgressService(StudentProgressRepository studentProgressRepository,
@@ -80,6 +82,7 @@ public class StudentProgressService {
                                   StudentTagRepository studentTagRepository,
                                   ContextService contextService,
                                   UserRepository userRepository,
+                                  ExamAccessService examAccessService,
                                   ObjectMapper objectMapper) {
         this.studentProgressRepository = studentProgressRepository;
         this.submissionRepository = submissionRepository;
@@ -94,6 +97,7 @@ public class StudentProgressService {
         this.studentTagRepository = studentTagRepository;
         this.contextService = contextService;
         this.userRepository = userRepository;
+        this.examAccessService = examAccessService;
         this.objectMapper = objectMapper;
     }
 
@@ -258,13 +262,20 @@ public class StudentProgressService {
 
     @Transactional(readOnly = true)
     public List<StudentProgressDTO> getMyProgress(User student) {
+        ExamAccessService.ResolvedExercises allowed = (examAccessService != null && examAccessService.isStudentInExamMode(student))
+                ? examAccessService.getAllowedExamExercisesForStudent(student)
+                : null;
         return studentProgressRepository.findByStudentIdOrderByUpdatedAtDesc(student.getId()).stream()
+                .filter(sp -> allowed == null || (sp.getExercise() != null && allowed.matches(sp.getExercise())))
                 .map(StudentProgressDTO::fromEntity)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public Optional<StudentProgressDTO> getMyProgressForExercise(UUID exerciseIdOrVersionId, User student) {
+        if (examAccessService != null && student != null) {
+            examAccessService.assertCanAccessExercise(student, exerciseIdOrVersionId, null);
+        }
         return studentProgressRepository.findByStudentIdAndExerciseId(student.getId(), exerciseIdOrVersionId)
                 .or(() -> exerciseVersionRepository.findById(exerciseIdOrVersionId)
                         .flatMap(v -> v.getExercise() != null ? studentProgressRepository.findByStudentIdAndExerciseId(student.getId(), v.getExercise().getId()) : Optional.empty()))

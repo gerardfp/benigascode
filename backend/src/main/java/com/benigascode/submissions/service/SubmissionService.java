@@ -12,6 +12,7 @@ import com.benigascode.content.domain.Exercise;
 import com.benigascode.content.domain.ExerciseVersion;
 import com.benigascode.content.repository.ExerciseRepository;
 import com.benigascode.content.repository.ExerciseVersionRepository;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.evaluation.domain.Evaluation;
 import com.benigascode.evaluation.domain.EvaluationJob;
 import com.benigascode.evaluation.domain.TestResult;
@@ -88,6 +89,7 @@ public class SubmissionService {
     private final StudentCollectionPreferenceRepository studentCollectionPreferenceRepository;
     private final UserRepository userRepository;
     private final StudentProgressService studentProgressService;
+    private final ExamAccessService examAccessService;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -109,6 +111,7 @@ public class SubmissionService {
                              StudentCollectionPreferenceRepository studentCollectionPreferenceRepository,
                              UserRepository userRepository,
                              StudentProgressService studentProgressService,
+                             ExamAccessService examAccessService,
                              ObjectMapper objectMapper) {
         this.submissionRepository = submissionRepository;
         this.evaluationRepository = evaluationRepository;
@@ -126,6 +129,7 @@ public class SubmissionService {
         this.studentCollectionPreferenceRepository = studentCollectionPreferenceRepository;
         this.userRepository = userRepository;
         this.studentProgressService = studentProgressService;
+        this.examAccessService = examAccessService;
         this.objectMapper = objectMapper;
     }
 
@@ -153,6 +157,9 @@ public class SubmissionService {
 
             exerciseVersion = activityVersion.getExerciseVersion();
             if (exerciseVersion != null && exerciseVersion.getExercise() != null) {
+                if (examAccessService != null) {
+                    examAccessService.assertCanAccessExercise(student, exerciseVersion.getExercise(), request.collectionId());
+                }
                 reassociateOrphanedSubmissionsIfAny(exerciseVersion.getExercise());
             }
 
@@ -169,6 +176,9 @@ public class SubmissionService {
                     .orElseThrow(() -> new ResourceNotFoundException("Ejercicio no encontrado"));
 
             if (exerciseVersion.getExercise() != null) {
+                if (examAccessService != null) {
+                    examAccessService.assertCanAccessExercise(student, exerciseVersion.getExercise(), request.collectionId());
+                }
                 reassociateOrphanedSubmissionsIfAny(exerciseVersion.getExercise());
             }
 
@@ -251,6 +261,9 @@ public class SubmissionService {
             if (!submission.getStudent().getId().equals(user.getId())) {
                 throw new ResourceNotFoundException("Entrega no encontrada");
             }
+            if (examAccessService != null && !examAccessService.isSubmissionAllowedForStudent(user, submission)) {
+                throw new AccessDeniedException("Modo examen activo: solo tienes acceso a los ejercicios del examen");
+            }
         } else if (user.getRole() != Role.ADMIN && user.getRole() != Role.TEACHER) {
             throw new AccessDeniedException("No tienes permisos para consultar esta entrega");
         }
@@ -261,6 +274,7 @@ public class SubmissionService {
     @Transactional(readOnly = true)
     public List<SubmissionDTO> getMySubmissions(User student) {
         return submissionRepository.findByStudentIdOrderByCreatedAtDesc(student.getId()).stream()
+                .filter(s -> examAccessService == null || examAccessService.isSubmissionAllowedForStudent(student, s))
                 .map(this::toEnrichedDTO)
                 .toList();
     }
@@ -304,6 +318,10 @@ public class SubmissionService {
                 .or(() -> exerciseVersionRepository.findById(exerciseId).map(ExerciseVersion::getExercise))
                 .orElseThrow(() -> new ResourceNotFoundException("Ejercicio no encontrado"));
 
+        if (examAccessService != null) {
+            examAccessService.assertCanAccessExercise(student, exercise, null);
+        }
+
         reassociateOrphanedSubmissionsIfAny(exercise);
 
         return submissionRepository.findByStudentAndExercise(student.getId(), exercise.getId()).stream()
@@ -316,6 +334,10 @@ public class SubmissionService {
         Exercise exercise = exerciseRepository.findById(exerciseId)
                 .or(() -> exerciseVersionRepository.findById(exerciseId).map(ExerciseVersion::getExercise))
                 .orElseThrow(() -> new ResourceNotFoundException("Ejercicio no encontrado"));
+
+        if (examAccessService != null) {
+            examAccessService.assertCanAccessExercise(student, exercise, null);
+        }
 
         reassociateOrphanedSubmissionsIfAny(exercise);
 
@@ -355,6 +377,10 @@ public class SubmissionService {
         ExerciseVersion exerciseVersion = exerciseVersionRepository.findById(exerciseVersionId)
                 .or(() -> exerciseRepository.findById(exerciseVersionId).flatMap(e -> exerciseVersionRepository.findLatestByExerciseId(e.getId())))
                 .orElseThrow(() -> new ResourceNotFoundException("Versión del ejercicio no encontrada"));
+
+        if (examAccessService != null && user != null) {
+            examAccessService.assertCanAccessExercise(user, exerciseVersion.getExercise(), null);
+        }
 
         try {
             Map<String, Object> compileConfig = objectMapper.readValue(exerciseVersion.getCompileConfig(), new TypeReference<>() {});

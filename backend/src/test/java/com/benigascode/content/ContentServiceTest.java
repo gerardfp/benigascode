@@ -9,6 +9,7 @@ import com.benigascode.content.domain.CollectionVersion;
 import com.benigascode.content.dto.CollectionDTO;
 import com.benigascode.content.repository.*;
 import com.benigascode.content.service.ContentService;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.identity.domain.Role;
 import com.benigascode.identity.domain.User;
 import com.benigascode.learning.domain.TeachingSpace;
@@ -81,7 +82,7 @@ class ContentServiceTest {
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
 
-    @InjectMocks
+    private ExamAccessService examAccessService;
     private ContentService contentService;
 
     private User student;
@@ -90,6 +91,36 @@ class ContentServiceTest {
 
     @BeforeEach
     void setUp() {
+        examAccessService = new ExamAccessService(
+                contextService,
+                collectionRepository,
+                collectionVersionRepository,
+                exerciseRepository,
+                exerciseVersionRepository,
+                accessGrantRepository,
+                objectMapper
+        );
+        contentService = new ContentService(
+                collectionRepository,
+                collectionVersionRepository,
+                exerciseRepository,
+                exerciseVersionRepository,
+                exerciseAssetRepository,
+                exerciseDraftRepository,
+                exerciseTagRepository,
+                accessKeyRepository,
+                accessGrantRepository,
+                studentProgressRepository,
+                mock(com.benigascode.submissions.repository.StudentWorkspaceRepository.class),
+                submissionRepository,
+                studentCollectionPreferenceRepository,
+                teachingSpaceRepository,
+                contextService,
+                submissionService,
+                examAccessService,
+                objectMapper
+        );
+
         student = new User("student@benigascode.local", "pass", "Student", Role.STUDENT);
         student.setId(UUID.randomUUID());
 
@@ -498,6 +529,39 @@ class ContentServiceTest {
         verify(submissionRepository).updateExerciseSlugForExercise(ex2.getId(), "slug-bulk-2");
         verify(exerciseRepository).delete(ex1);
         verify(exerciseRepository).delete(ex2);
+    }
+
+    @Test
+    void getMyCollections_WhenStudentInExamMode_ReturnsOnlyExamCollections() {
+        TeachingSpace space = new TeachingSpace("1º DAM", "Desc", List.of());
+        Collection normalCol = new Collection("normal-col", "PUBLIC");
+        normalCol.setId(UUID.randomUUID());
+        normalCol.setExamMode(false);
+
+        Collection examCol = new Collection("exam-col", "PRIVATE");
+        examCol.setId(UUID.randomUUID());
+        examCol.setExamMode(true);
+
+        space.getCollections().add(normalCol);
+        space.getCollections().add(examCol);
+
+        when(contextService.findSpacesForStudent(student)).thenReturn(List.of(space));
+        when(collectionVersionRepository.findLatestByCollectionId(examCol.getId())).thenReturn(Optional.empty());
+
+        List<CollectionDTO> result = contentService.getMyCollections(student);
+        assertEquals(1, result.size());
+        assertEquals("exam-col", result.get(0).slug());
+        assertTrue(result.get(0).examMode());
+
+        // Al desactivar el modo examen vuelven a aparecer todas
+        examCol.setExamMode(false);
+        when(submissionRepository.findParticipatedCollectionIdsByStudentId(student.getId())).thenReturn(List.of());
+        when(submissionRepository.findByStudentIdOrderByCreatedAtDesc(student.getId())).thenReturn(List.of());
+        when(collectionRepository.findAccessibleCollectionsByUserId(student.getId())).thenReturn(List.of());
+        when(collectionVersionRepository.findLatestByCollectionId(normalCol.getId())).thenReturn(Optional.empty());
+
+        List<CollectionDTO> restored = contentService.getMyCollections(student);
+        assertEquals(2, restored.size());
     }
 }
 

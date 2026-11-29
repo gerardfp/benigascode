@@ -10,8 +10,13 @@ public record CollectionDTO(
     String title,
     String description,
     String visibility,
-    int versionNumber
+    int versionNumber,
+    boolean examMode
 ) {
+    public CollectionDTO(UUID id, String slug, String title, String description, String visibility, int versionNumber) {
+        this(id, slug, title, description, visibility, versionNumber, false);
+    }
+
     public static CollectionDTO from(Collection collection, CollectionVersion version) {
         return new CollectionDTO(
             collection.getId(),
@@ -19,7 +24,8 @@ public record CollectionDTO(
             version != null ? version.getTitle() : collection.getSlug(),
             version != null ? version.getDescription() : "",
             collection.getVisibility(),
-            version != null ? version.getVersionNumber() : 1
+            version != null ? version.getVersionNumber() : 1,
+            collection.isExamMode()
         );
     }
 

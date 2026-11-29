@@ -49,6 +49,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   if (!response.ok) {
+    if (response.status === 403 && endpoint !== '/me') {
+      window.dispatchEvent(new CustomEvent('benigascode:refresh-me'));
+    }
     let errorMsg = `Error HTTP ${response.status}`;
     try {
       const errJson = await response.json();
@@ -517,6 +520,12 @@ export const api = {
     request<TeacherCollectionDetail>(id ? `/teacher/collections/${id}` : '/teacher/collections', {
       method: id ? 'PUT' : 'POST',
       body: JSON.stringify(data),
+    }),
+
+  teacherSetCollectionExamMode: (id: string, examMode: boolean): Promise<TeacherCollectionDetail> =>
+    request<TeacherCollectionDetail>(`/teacher/collections/${id}/exam-mode`, {
+      method: 'PUT',
+      body: JSON.stringify({ examMode }),
     }),
 
   teacherDeleteCollection: (id: string): Promise<void> =>

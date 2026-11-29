@@ -4,6 +4,7 @@ import com.benigascode.activities.domain.ActivityVersion;
 import com.benigascode.common.exception.AccessDeniedException;
 import com.benigascode.common.exception.ResourceNotFoundException;
 import com.benigascode.content.domain.ExerciseVersion;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.evaluation.domain.Evaluation;
 import com.benigascode.evaluation.domain.EvaluationJob;
 import com.benigascode.evaluation.domain.TestResult;
@@ -53,6 +54,7 @@ public class EvaluationService {
     private final AttemptLedgerRepository attemptLedgerRepository;
     private final TeachingSpaceRepository teachingSpaceRepository;
     private final StudentProgressService studentProgressService;
+    private final ExamAccessService examAccessService;
     private final ObjectMapper objectMapper;
 
     public EvaluationService(EvaluationJobRepository evaluationJobRepository,
@@ -62,6 +64,7 @@ public class EvaluationService {
                              AttemptLedgerRepository attemptLedgerRepository,
                              TeachingSpaceRepository teachingSpaceRepository,
                              StudentProgressService studentProgressService,
+                             ExamAccessService examAccessService,
                              ObjectMapper objectMapper) {
         this.evaluationJobRepository = evaluationJobRepository;
         this.evaluationRepository = evaluationRepository;
@@ -70,6 +73,7 @@ public class EvaluationService {
         this.attemptLedgerRepository = attemptLedgerRepository;
         this.teachingSpaceRepository = teachingSpaceRepository;
         this.studentProgressService = studentProgressService;
+        this.examAccessService = examAccessService;
         this.objectMapper = objectMapper;
     }
 
@@ -296,6 +300,9 @@ public class EvaluationService {
         if (!isTeacherOrAdmin && !submission.getStudent().getId().equals(user.getId())) {
             throw new ResourceNotFoundException("Entrega no encontrada");
         }
+        if (!isTeacherOrAdmin && examAccessService != null && !examAccessService.isSubmissionAllowedForStudent(user, submission)) {
+            throw new AccessDeniedException("Modo examen activo: solo tienes acceso a las evaluaciones del examen");
+        }
 
         List<Evaluation> evals = evaluationRepository.findBySubmissionIdOrderByCreatedAtDesc(submissionId);
         List<EvaluationDTO> dtos = new ArrayList<>();
@@ -318,6 +325,9 @@ public class EvaluationService {
 
     @Transactional(readOnly = true)
     public EvaluationDTO getLatestEvaluationForExercise(UUID exerciseId, User user) {
+        if (examAccessService != null && user != null) {
+            examAccessService.assertCanAccessExercise(user, exerciseId, null);
+        }
         List<Submission> subs = submissionRepository.findByStudentAndExercise(user.getId(), exerciseId);
         if (subs.isEmpty()) {
             return null;

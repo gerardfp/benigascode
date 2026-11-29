@@ -1,5 +1,6 @@
 package com.benigascode.export.service;
 
+import com.benigascode.common.exception.AccessDeniedException;
 import com.benigascode.content.domain.Collection;
 import com.benigascode.content.domain.CollectionVersion;
 import com.benigascode.content.domain.Exercise;
@@ -10,6 +11,7 @@ import com.benigascode.content.repository.CollectionVersionRepository;
 import com.benigascode.content.repository.ExerciseRepository;
 import com.benigascode.content.repository.ExerciseVersionRepository;
 import com.benigascode.content.service.ContentService;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.export.dto.StudentExportSummaryDTO;
 import com.benigascode.identity.domain.Role;
 import com.benigascode.identity.domain.User;
@@ -47,6 +49,8 @@ class StudentCatalogExportServiceTest {
     private ExerciseVersionRepository exerciseVersionRepository;
     @Mock
     private SubmissionRepository submissionRepository;
+    @Mock
+    private ExamAccessService examAccessService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -62,6 +66,7 @@ class StudentCatalogExportServiceTest {
                 exerciseRepository,
                 exerciseVersionRepository,
                 submissionRepository,
+                examAccessService,
                 objectMapper
         );
 
@@ -174,5 +179,14 @@ class StudentCatalogExportServiceTest {
         assertTrue(entriesInZip.contains("suma-dos-numeros/src/Main.java"));
         assertTrue(entriesInZip.contains("suma-dos-numeros/tests/01.in"));
         assertTrue(entriesInZip.contains("hola-mundo/MainTest.java"));
+    }
+
+    @Test
+    void testBlocksExportWhenStudentInExamMode() {
+        org.mockito.Mockito.doThrow(new AccessDeniedException("Modo examen activo"))
+                .when(examAccessService).assertNotInExamMode(student);
+
+        assertThrows(AccessDeniedException.class, () -> service.getExportSummary(student));
+        assertThrows(AccessDeniedException.class, () -> service.generateZip(student));
     }
 }

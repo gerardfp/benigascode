@@ -136,15 +136,24 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
           </Link>
 
           {user && (
-            <nav style={{ display: 'flex', gap: '0.15rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <nav aria-label="Principal" style={{ display: 'flex', gap: '0.15rem', alignItems: 'center', flexWrap: 'wrap' }}>
               {user.role === 'STUDENT' && (
-                <>
-                  <Link to="/" className={`nav-link ${isPathActive('/') ? 'active' : ''}`}>Mis Actividades</Link>
-                  <Link to="/collections" className={`nav-link ${isPathActive('/collections') ? 'active' : ''}`}>Colecciones</Link>
-                  <Link to="/progress" className={`nav-link ${isPathActive('/progress') ? 'active' : ''}`}>Mi Progreso</Link>
-                  <Link to="/history" className={`nav-link ${isPathActive('/history') ? 'active' : ''}`}>Historial</Link>
-                  <Link to="/export" className={`nav-link ${isPathActive('/export') ? 'active' : ''}`}>Exportar</Link>
-                </>
+                user.examMode ? (
+                  <>
+                    <Link to="/" className={`nav-link ${isPathActive('/') ? 'active' : ''}`}>Examen</Link>
+                    <span className="badge badge-danger" style={{ marginLeft: '0.25rem', fontSize: '0.6875rem', padding: '0.15rem 0.5rem' }}>
+                      Modo Examen
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Link to="/" className={`nav-link ${isPathActive('/') ? 'active' : ''}`}>Mis Actividades</Link>
+                    <Link to="/collections" className={`nav-link ${isPathActive('/collections') ? 'active' : ''}`}>Colecciones</Link>
+                    <Link to="/progress" className={`nav-link ${isPathActive('/progress') ? 'active' : ''}`}>Mi Progreso</Link>
+                    <Link to="/history" className={`nav-link ${isPathActive('/history') ? 'active' : ''}`}>Historial</Link>
+                    <Link to="/export" className={`nav-link ${isPathActive('/export') ? 'active' : ''}`}>Exportar</Link>
+                  </>
+                )
               )}
               {(user.role === 'TEACHER' || user.role === 'ADMIN') && (
                 <>

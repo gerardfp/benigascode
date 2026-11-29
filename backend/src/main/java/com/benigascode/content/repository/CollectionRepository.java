@@ -13,8 +13,10 @@ import java.util.UUID;
 public interface CollectionRepository extends JpaRepository<Collection, UUID> {
     Optional<Collection> findBySlug(String slug);
 
-    @Query("SELECT c FROM Collection c WHERE c.visibility = 'PUBLIC' AND c.status = 'PUBLISHED'")
+    @Query("SELECT c FROM Collection c WHERE c.visibility = 'PUBLIC' AND c.status = 'PUBLISHED' AND c.examMode = false")
     List<Collection> findPublicCollections();
+
+    List<Collection> findByExamModeTrue();
 
     @Query("SELECT c FROM Collection c JOIN AccessGrant ag ON ag.collection.id = c.id WHERE ag.user.id = :userId")
     List<Collection> findAccessibleCollectionsByUserId(UUID userId);

@@ -4,12 +4,14 @@ import com.benigascode.activities.domain.Activity;
 import com.benigascode.activities.domain.ActivityVersion;
 import com.benigascode.activities.repository.ActivityRepository;
 import com.benigascode.activities.repository.ActivityVersionRepository;
+import com.benigascode.common.exception.AccessDeniedException;
 import com.benigascode.common.exception.InvalidAttemptException;
 import com.benigascode.common.exception.ResourceNotFoundException;
 import com.benigascode.content.domain.Exercise;
 import com.benigascode.content.domain.ExerciseVersion;
 import com.benigascode.content.repository.ExerciseRepository;
 import com.benigascode.content.repository.ExerciseVersionRepository;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.evaluation.repository.EvaluationJobRepository;
 import com.benigascode.evaluation.repository.EvaluationRepository;
 import com.benigascode.evaluation.repository.TestResultRepository;
@@ -74,6 +76,8 @@ class SubmissionServiceTest {
     private UserRepository userRepository;
     @Mock
     private StudentProgressService studentProgressService;
+    @Mock
+    private ExamAccessService examAccessService;
     @Mock
     private ObjectMapper objectMapper;
 
@@ -206,5 +210,21 @@ class SubmissionServiceTest {
         verify(evaluationRepository).reassociateEvaluationsForSlug(exercise.getSlug(), exerciseVersion);
         verify(attemptLedgerRepository).reassociateAttemptLedgersForSlug(exercise.getSlug(), exerciseVersion);
         verify(studentProgressService, never()).recalculateProgressForStudentAndExercise(any(), any());
+    }
+
+    @Test
+    void createDirectSubmission_WhenBlockedByExamMode_ThrowsAccessDenied() {
+        Exercise ex = new Exercise("outside-exam");
+        ex.setId(UUID.randomUUID());
+        exerciseVersion.setExercise(ex);
+
+        when(exerciseVersionRepository.findById(exerciseVersion.getId())).thenReturn(Optional.of(exerciseVersion));
+        doThrow(new AccessDeniedException("Modo examen activo"))
+                .when(examAccessService).assertCanAccessExercise(studentA, ex, null);
+
+        CreateSubmissionRequest req = new CreateSubmissionRequest("public class Main {}", "java");
+        assertThrows(AccessDeniedException.class, () ->
+                submissionService.createDirectSubmission(exerciseVersion.getId(), req, studentA)
+        );
     }
 }

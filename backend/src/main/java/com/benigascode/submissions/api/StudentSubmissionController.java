@@ -1,5 +1,6 @@
 package com.benigascode.submissions.api;
 
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.identity.domain.User;
 import com.benigascode.identity.service.UserService;
 import com.benigascode.submissions.dto.*;
@@ -21,15 +22,18 @@ public class StudentSubmissionController {
     private final SubmissionService submissionService;
     private final StudentWorkspaceService workspaceService;
     private final StudentProgressService progressService;
+    private final ExamAccessService examAccessService;
     private final UserService userService;
 
     public StudentSubmissionController(SubmissionService submissionService,
                                        StudentWorkspaceService workspaceService,
                                        StudentProgressService progressService,
+                                       ExamAccessService examAccessService,
                                        UserService userService) {
         this.submissionService = submissionService;
         this.workspaceService = workspaceService;
         this.progressService = progressService;
+        this.examAccessService = examAccessService;
         this.userService = userService;
     }
 
@@ -120,6 +124,7 @@ public class StudentSubmissionController {
     @GetMapping("/me/insights")
     public ResponseEntity<StudentInsightsDTO> getMyInsights() {
         User student = userService.getCurrentUser();
+        examAccessService.assertNotInExamMode(student);
         return ResponseEntity.ok(progressService.getMyInsights(student));
     }
 

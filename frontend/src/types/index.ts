@@ -7,6 +7,7 @@ export interface User {
   role: Role;
   githubUsername?: string | null;
   avatarUrl?: string | null;
+  examMode?: boolean;
 }
 
 export interface Collection {
@@ -15,6 +16,7 @@ export interface Collection {
   title: string;
   description: string;
   visibility: 'PUBLIC' | 'PRIVATE';
+  examMode?: boolean;
   versionNumber: number;
   exercises?: CollectionItemDTO[];
   items?: CollectionItemDTO[];
@@ -443,6 +445,7 @@ export interface TeacherCollectionDetail {
   title: string;
   description: string;
   visibility: 'PUBLIC' | 'PRIVATE';
+  examMode?: boolean;
   versionNumber: number;
   exercises: CollectionItemDTO[];
 }
@@ -452,6 +455,7 @@ export interface SaveCollectionRequest {
   slug: string;
   description?: string;
   visibility: 'PUBLIC' | 'PRIVATE';
+  examMode?: boolean;
   exerciseIds: string[];
 }
 

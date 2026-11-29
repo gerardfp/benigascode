@@ -10,6 +10,7 @@ import com.benigascode.content.repository.CollectionVersionRepository;
 import com.benigascode.content.repository.ExerciseRepository;
 import com.benigascode.content.repository.ExerciseVersionRepository;
 import com.benigascode.content.service.ContentService;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.export.dto.ExportExerciseItemDTO;
 import com.benigascode.export.dto.StudentExportSummaryDTO;
 import com.benigascode.identity.domain.User;
@@ -43,6 +44,7 @@ public class StudentCatalogExportService {
     private final ExerciseRepository exerciseRepository;
     private final ExerciseVersionRepository exerciseVersionRepository;
     private final SubmissionRepository submissionRepository;
+    private final ExamAccessService examAccessService;
     private final ObjectMapper objectMapper;
 
     public StudentCatalogExportService(ContentService contentService,
@@ -51,6 +53,7 @@ public class StudentCatalogExportService {
                                        ExerciseRepository exerciseRepository,
                                        ExerciseVersionRepository exerciseVersionRepository,
                                        SubmissionRepository submissionRepository,
+                                       ExamAccessService examAccessService,
                                        ObjectMapper objectMapper) {
         this.contentService = contentService;
         this.collectionRepository = collectionRepository;
@@ -58,6 +61,7 @@ public class StudentCatalogExportService {
         this.exerciseRepository = exerciseRepository;
         this.exerciseVersionRepository = exerciseVersionRepository;
         this.submissionRepository = submissionRepository;
+        this.examAccessService = examAccessService;
         this.objectMapper = objectMapper;
     }
 
@@ -170,6 +174,9 @@ public class StudentCatalogExportService {
      * Recopila todos los ejercicios pertenecientes a las colecciones que el alumno ha empezado.
      */
     public List<PreparedExercise> collectPreparedExercises(User student) {
+        if (examAccessService != null) {
+            examAccessService.assertNotInExamMode(student);
+        }
         List<Submission> allSubs = submissionRepository.findByStudentIdOrderByCreatedAtDesc(student.getId());
         Set<String> attemptedSlugs = allSubs.stream()
                 .map(Submission::getExerciseSlug)

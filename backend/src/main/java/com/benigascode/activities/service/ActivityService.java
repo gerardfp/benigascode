@@ -11,6 +11,7 @@ import com.benigascode.common.exception.ResourceNotFoundException;
 import com.benigascode.common.exception.ValidationException;
 import com.benigascode.content.domain.ExerciseVersion;
 import com.benigascode.content.repository.ExerciseVersionRepository;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.identity.domain.Role;
 import com.benigascode.identity.domain.User;
 import com.benigascode.learning.domain.TeachingSpace;
@@ -32,17 +33,20 @@ public class ActivityService {
     private final TeachingSpaceRepository teachingSpaceRepository;
     private final ExerciseVersionRepository exerciseVersionRepository;
     private final ContextService contextService;
+    private final ExamAccessService examAccessService;
 
     public ActivityService(ActivityRepository activityRepository,
                            ActivityVersionRepository activityVersionRepository,
                            TeachingSpaceRepository teachingSpaceRepository,
                            ExerciseVersionRepository exerciseVersionRepository,
-                           ContextService contextService) {
+                           ContextService contextService,
+                           ExamAccessService examAccessService) {
         this.activityRepository = activityRepository;
         this.activityVersionRepository = activityVersionRepository;
         this.teachingSpaceRepository = teachingSpaceRepository;
         this.exerciseVersionRepository = exerciseVersionRepository;
         this.contextService = contextService;
+        this.examAccessService = examAccessService;
     }
 
     @Transactional
@@ -115,6 +119,9 @@ public class ActivityService {
         }
 
         // ALUMNO: Obtener espacios donde cumple el contexto
+        if (examAccessService != null && examAccessService.isStudentInExamMode(user)) {
+            return Collections.emptyList();
+        }
         List<TeachingSpace> studentSpaces = contextService.findSpacesForStudent(user);
         if (studentSpaces.isEmpty()) {
             return Collections.emptyList();
@@ -132,6 +139,9 @@ public class ActivityService {
                 .orElseThrow(() -> new ResourceNotFoundException("Espacio docente no encontrado: " + spaceId));
 
         if (user.getRole() == Role.STUDENT) {
+            if (examAccessService != null && examAccessService.isStudentInExamMode(user)) {
+                throw new AccessDeniedException("Modo examen activo: solo tienes acceso a las colecciones del examen");
+            }
             boolean matches = contextService.studentMatchesContext(user.getId(), space.getRequiredTagIds());
             if (!matches) {
                 throw new AccessDeniedException("No perteneces a este espacio docente");
@@ -153,6 +163,9 @@ public class ActivityService {
         TeachingSpace space = activity.getTeachingSpace();
 
         if (user.getRole() == Role.STUDENT) {
+            if (examAccessService != null && examAccessService.isStudentInExamMode(user)) {
+                throw new AccessDeniedException("Modo examen activo: solo tienes acceso a las colecciones del examen");
+            }
             boolean matches = contextService.studentMatchesContext(user.getId(), space.getRequiredTagIds());
             if (!matches) {
                 throw new ResourceNotFoundException("Actividad no encontrada");

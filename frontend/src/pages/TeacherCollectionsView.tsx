@@ -6,7 +6,7 @@ import { SortableHeader } from '../components/SortableHeader';
 import { 
   Plus, Search, Trash2, Download, 
   ArrowUp, ArrowDown, CheckCircle, AlertCircle, Folder, BookOpen, Edit3,
-  GripVertical, ChevronsRight
+  GripVertical, ChevronsRight, ShieldAlert
 } from 'lucide-react';
 
 export const TeacherCollectionsView: React.FC = () => {
@@ -21,7 +21,7 @@ export const TeacherCollectionsView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
 
   // Sorting state
-  type CollectionSortKey = 'title' | 'slug' | 'exercises' | 'visibility' | 'version';
+  type CollectionSortKey = 'title' | 'slug' | 'exercises' | 'visibility' | 'examMode' | 'version';
   const [sortKey, setSortKey] = useState<CollectionSortKey>('title');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -40,18 +40,22 @@ export const TeacherCollectionsView: React.FC = () => {
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<'PUBLIC' | 'PRIVATE'>('PUBLIC');
+  const [examMode, setExamMode] = useState<boolean>(false);
+  const [togglingExamIds, setTogglingExamIds] = useState<Set<string>>(new Set());
 
   // Initial values for dirty checking
   const [initialTitle, setInitialTitle] = useState('');
   const [initialSlug, setInitialSlug] = useState('');
   const [initialDescription, setInitialDescription] = useState('');
   const [initialVisibility, setInitialVisibility] = useState<'PUBLIC' | 'PRIVATE'>('PUBLIC');
+  const [initialExamMode, setInitialExamMode] = useState<boolean>(false);
 
   const isCollectionDirty =
     title.trim() !== initialTitle.trim() ||
     slug.trim() !== initialSlug.trim() ||
     description.trim() !== initialDescription.trim() ||
-    visibility !== initialVisibility;
+    visibility !== initialVisibility ||
+    examMode !== initialExamMode;
 
   // Exercises inside this collection
   const [collectionExercises, setCollectionExercises] = useState<CollectionItemDTO[]>([]);
@@ -151,6 +155,8 @@ export const TeacherCollectionsView: React.FC = () => {
         cmp = countA - countB;
       } else if (sortKey === 'visibility') {
         cmp = a.visibility.localeCompare(b.visibility);
+      } else if (sortKey === 'examMode') {
+        cmp = Number(Boolean(a.examMode)) - Number(Boolean(b.examMode));
       } else if (sortKey === 'version') {
         cmp = (a.versionNumber || 1) - (b.versionNumber || 1);
       }
@@ -170,11 +176,13 @@ export const TeacherCollectionsView: React.FC = () => {
       setSlug(detail.slug || '');
       setDescription(detail.description || '');
       setVisibility(detail.visibility || 'PUBLIC');
+      setExamMode(Boolean(detail.examMode));
       setCollectionExercises(detail.exercises || []);
       setInitialTitle(detail.title || '');
       setInitialSlug(detail.slug || '');
       setInitialDescription(detail.description || '');
       setInitialVisibility(detail.visibility || 'PUBLIC');
+      setInitialExamMode(Boolean(detail.examMode));
       setMode('editor');
     } catch (err: any) {
       alert('Error cargando la colección: ' + err.message);
@@ -191,13 +199,39 @@ export const TeacherCollectionsView: React.FC = () => {
     setSlug('');
     setDescription('');
     setVisibility('PUBLIC');
+    setExamMode(false);
     setCollectionExercises([]);
     setInitialTitle('');
     setInitialSlug('');
     setInitialDescription('');
     setInitialVisibility('PUBLIC');
+    setInitialExamMode(false);
     setStatusMsg(null);
     setMode('editor');
+  };
+
+  const handleToggleExamMode = async (col: Collection, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const nextValue = !col.examMode;
+    setTogglingExamIds(prev => new Set(prev).add(col.id));
+    try {
+      const updated = await api.teacherSetCollectionExamMode(col.id, nextValue);
+      setCollections(prev =>
+        prev.map(c => (c.id === col.id ? { ...c, examMode: Boolean(updated.examMode) } : c))
+      );
+      if (selectedId === col.id) {
+        setExamMode(Boolean(updated.examMode));
+        setInitialExamMode(Boolean(updated.examMode));
+      }
+    } catch (err: any) {
+      alert('Error al cambiar modo examen: ' + (err.message || 'Error desconocido'));
+    } finally {
+      setTogglingExamIds(prev => {
+        const next = new Set(prev);
+        next.delete(col.id);
+        return next;
+      });
+    }
   };
 
   // Auto-generate slug when creating
@@ -232,6 +266,7 @@ export const TeacherCollectionsView: React.FC = () => {
           slug: slug.trim(),
           description: description.trim() || undefined,
           visibility,
+          examMode,
           exerciseIds: ordered.map((e) => e.exerciseId).filter((id): id is string => Boolean(id))
         }, selectedId);
       } catch (err: any) {
@@ -261,6 +296,7 @@ export const TeacherCollectionsView: React.FC = () => {
           slug: slug.trim(),
           description: description.trim() || undefined,
           visibility,
+          examMode,
           exerciseIds: ordered.map((e) => e.exerciseId).filter((id): id is string => Boolean(id))
         }, selectedId);
       } catch (err: any) {
@@ -289,6 +325,7 @@ export const TeacherCollectionsView: React.FC = () => {
           slug: slug.trim(),
           description: description.trim() || undefined,
           visibility,
+          examMode,
           exerciseIds: ordered.map((e) => e.exerciseId).filter((id): id is string => Boolean(id))
         }, selectedId);
         loadCollections();
@@ -310,6 +347,7 @@ export const TeacherCollectionsView: React.FC = () => {
           slug: slug.trim(),
           description: description.trim() || undefined,
           visibility,
+          examMode,
           exerciseIds: updated.map((e) => e.exerciseId).filter((id): id is string => Boolean(id))
         }, selectedId);
         loadCollections();
@@ -340,6 +378,7 @@ export const TeacherCollectionsView: React.FC = () => {
           slug: slug.trim(),
           description: description.trim() || undefined,
           visibility,
+          examMode,
           exerciseIds: updated.map((e) => e.exerciseId).filter((id): id is string => Boolean(id))
         }, selectedId);
         loadCollections();
@@ -383,17 +422,20 @@ export const TeacherCollectionsView: React.FC = () => {
         slug: slug.trim(),
         description: description.trim() || undefined,
         visibility,
+        examMode,
         exerciseIds: collectionExercises.map((e) => e.exerciseId).filter((id): id is string => Boolean(id))
       };
 
       const result = await api.teacherSaveCollection(payload, selectedId || undefined);
       setSelectedId(result.id);
       setSlug(result.slug);
+      setExamMode(Boolean(result.examMode));
       setCollectionExercises(result.exercises || []);
       setInitialTitle(result.title);
       setInitialSlug(result.slug);
       setInitialDescription(result.description || '');
       setInitialVisibility(result.visibility || 'PUBLIC');
+      setInitialExamMode(Boolean(result.examMode));
       setSearchParams({ collectionId: result.id });
       setStatusMsg({ type: 'success', text: selectedId ? 'Parámetros actualizados correctamente.' : 'Colección creada correctamente. Ahora puedes añadir ejercicios.' });
       setTimeout(() => setStatusMsg(null), 3500);
@@ -497,6 +539,14 @@ export const TeacherCollectionsView: React.FC = () => {
                     style={{ padding: '0.875rem 1.25rem', fontWeight: 600 }}
                   />
                   <SortableHeader
+                    label="Examen"
+                    sortKey="examMode"
+                    currentSortKey={sortKey}
+                    currentSortDir={sortDir}
+                    onSort={handleSort}
+                    style={{ padding: '0.875rem 1.25rem', fontWeight: 600 }}
+                  />
+                  <SortableHeader
                     label="Versión"
                     sortKey="version"
                     currentSortKey={sortKey}
@@ -504,19 +554,19 @@ export const TeacherCollectionsView: React.FC = () => {
                     onSort={handleSort}
                     style={{ padding: '0.875rem 1.25rem', fontWeight: 600 }}
                   />
-                  <th style={{ padding: '0.875rem 1.25rem', fontWeight: 600, textAlign: 'right' }}>Acciones</th>
+                  <th scope="col" style={{ padding: '0.875rem 1.25rem', fontWeight: 600, textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCollections.map((col) => (
-                  <tr key={col.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <tr key={col.id} style={{ borderBottom: '1px solid #f1f5f9', backgroundColor: col.examMode ? '#fffbeb' : undefined }}>
                     <td
                       onClick={() => handleOpenEdit(col.id)}
                       style={{ padding: '0.875rem 1.25rem', fontWeight: 600, color: '#1e293b', cursor: 'pointer' }}
                       title="Editar colección"
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <Folder size={16} color="#2563eb" />
+                        <Folder size={16} color={col.examMode ? '#dc2626' : '#2563eb'} aria-hidden="true" />
                         <span style={{ textDecoration: 'underline', textDecorationColor: 'transparent', transition: 'text-decoration-color 0.15s' }}>{col.title}</span>
                       </div>
                       {col.description && (
@@ -537,6 +587,24 @@ export const TeacherCollectionsView: React.FC = () => {
                       <span className={`badge ${col.visibility === 'PUBLIC' ? 'badge-success' : 'badge-neutral'}`}>
                         {col.visibility === 'PUBLIC' ? 'Pública' : 'Privada'}
                       </span>
+                    </td>
+                    <td style={{ padding: '0.875rem 1.25rem' }}>
+                      <button
+                        type="button"
+                        className="exam-toggle-btn"
+                        aria-pressed={Boolean(col.examMode)}
+                        aria-label={`Modo examen (${col.title})`}
+                        disabled={togglingExamIds.has(col.id)}
+                        onClick={(e) => handleToggleExamMode(col, e)}
+                        style={{
+                          backgroundColor: col.examMode ? '#fee2e2' : '#f1f5f9',
+                          color: col.examMode ? '#b91c1c' : '#475569',
+                          border: `1px solid ${col.examMode ? '#fca5a5' : '#cbd5e1'}`,
+                        }}
+                      >
+                        <ShieldAlert size={13} aria-hidden="true" />
+                        <span>Modo examen</span>
+                      </button>
                     </td>
                     <td style={{ padding: '0.875rem 1.25rem' }}>
                       <span className="badge badge-neutral">v{col.versionNumber || 1}</span>
@@ -637,10 +705,11 @@ export const TeacherCollectionsView: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 600, color: '#334155', marginBottom: '0.25rem' }}>
+            <label htmlFor="collection-visibility" style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 600, color: '#334155', marginBottom: '0.25rem' }}>
               Visibilidad
             </label>
             <select
+              id="collection-visibility"
               className="input-field"
               value={visibility}
               onChange={(e) => setVisibility(e.target.value as any)}
@@ -648,6 +717,27 @@ export const TeacherCollectionsView: React.FC = () => {
               <option value="PUBLIC">Pública (Disponible para todos)</option>
               <option value="PRIVATE">Privada (Requiere clave de acceso)</option>
             </select>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', alignItems: 'center', height: '38px' }}>
+              <button
+                type="button"
+                className="exam-toggle-btn"
+                aria-pressed={examMode}
+                onClick={() => setExamMode((prev) => !prev)}
+                style={{
+                  backgroundColor: examMode ? '#fee2e2' : '#f8fafc',
+                  color: examMode ? '#b91c1c' : '#475569',
+                  border: `1px solid ${examMode ? '#fca5a5' : '#cbd5e1'}`,
+                  padding: '0.45rem 0.875rem',
+                  fontSize: '0.8125rem',
+                }}
+              >
+                <ShieldAlert size={15} aria-hidden="true" />
+                <span>Modo examen</span>
+              </button>
+            </div>
           </div>
 
           <div style={{ gridColumn: '1 / -1' }}>

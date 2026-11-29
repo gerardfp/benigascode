@@ -9,7 +9,7 @@ import { DifficultyBar, getDifficultyLevel } from '../components/DifficultyBar';
 
 export type TagFilterMode = 'INCLUDE' | 'EXCLUDE';
 
-export const CollectionDetailView: React.FC = () => {
+export const CollectionDetailView: React.FC<{ examMode?: boolean }> = ({ examMode = false }) => {
   const { collectionId } = useParams<{ collectionId: string }>();
   const [collection, setCollection] = useState<Collection | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -294,9 +294,13 @@ export const CollectionDetailView: React.FC = () => {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: '1.375rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>{collection.title}</h1>
-                <span className={`badge ${collection.visibility === 'PUBLIC' ? 'badge-success' : 'badge-neutral'}`}>
-                  {collection.visibility === 'PUBLIC' ? '🌐 Colección Pública' : '🔒 Colección Privada'}
-                </span>
+                {collection.examMode || examMode ? (
+                  <span className="badge badge-danger">Modo Examen</span>
+                ) : (
+                  <span className={`badge ${collection.visibility === 'PUBLIC' ? 'badge-success' : 'badge-neutral'}`}>
+                    {collection.visibility === 'PUBLIC' ? '🌐 Colección Pública' : '🔒 Colección Privada'}
+                  </span>
+                )}
               </div>
               {collection.description && (
                 <p style={{ color: '#64748b', margin: '0.375rem 0 0', fontSize: '0.875rem' }}>
@@ -368,21 +372,23 @@ export const CollectionDetailView: React.FC = () => {
                   <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#cbd5e1' }} />
                   <strong>{progress.notStartedExercises}</strong> sin comenzar
                 </div>
-                <div style={{ marginLeft: 'auto' }}>
-                  <Link
-                    to="/progress"
-                    style={{
-                      color: '#2563eb',
-                      textDecoration: 'none',
-                      fontWeight: 500,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.25rem',
-                    }}
-                  >
-                    <BarChart2 size={13} /> Ver todos mis insights &rarr;
-                  </Link>
-                </div>
+                {!examMode && !collection.examMode && (
+                  <div style={{ marginLeft: 'auto' }}>
+                    <Link
+                      to="/progress"
+                      style={{
+                        color: '#2563eb',
+                        textDecoration: 'none',
+                        fontWeight: 500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                      }}
+                    >
+                      <BarChart2 size={13} /> Ver todos mis insights &rarr;
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           )}

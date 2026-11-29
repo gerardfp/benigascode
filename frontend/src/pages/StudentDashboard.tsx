@@ -5,7 +5,7 @@ import { Activity, Collection, TeachingSpace, CollectionProgressDTO } from '../t
 import { StudentCollectionCard } from '../components/StudentCollectionCard';
 import { BookOpen, FolderGit2, Key, Award, ArrowRight, Users, CheckCircle2 } from 'lucide-react';
 
-export const StudentDashboard: React.FC = () => {
+export const StudentDashboard: React.FC<{ examMode?: boolean }> = ({ examMode = false }) => {
   const navigate = useNavigate();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -48,7 +48,7 @@ export const StudentDashboard: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [examMode]);
 
   const handleClaimKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +67,32 @@ export const StudentDashboard: React.FC = () => {
   if (loading) {
     return (
       <div className="app-container">
-        <p style={{ color: '#64748b' }}>Cargando tus actividades...</p>
+        <p style={{ color: '#64748b' }}>Cargando...</p>
+      </div>
+    );
+  }
+
+  const isExamActive = Boolean(examMode) || (collections.length > 0 && collections.every((c) => c.examMode));
+
+  if (isExamActive) {
+    return (
+      <div className="app-container">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+          <BookOpen size={22} style={{ color: '#dc2626' }} aria-hidden="true" />
+          <h1 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
+            Examen
+          </h1>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '1rem' }}>
+          {collections.map((col) => (
+            <StudentCollectionCard
+              key={col.id}
+              collection={col}
+              progress={collectionProgress[col.id]}
+            />
+          ))}
+        </div>
       </div>
     );
   }

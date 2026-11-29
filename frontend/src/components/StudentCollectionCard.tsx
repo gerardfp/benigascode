@@ -132,9 +132,16 @@ export const StudentCollectionCard: React.FC<StudentCollectionCardProps> = ({
     >
       <div>
         <CollectionProgressBar progress={progress} />
-        <h4 style={{ margin: '0 0 0.375rem', fontSize: '1rem', fontWeight: 600, color: '#0f172a' }}>
-          {collection.title}
-        </h4>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.375rem' }}>
+          <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: '#0f172a' }}>
+            {collection.title}
+          </h4>
+          {collection.examMode && (
+            <span className="badge badge-danger" style={{ fontSize: '0.6875rem', padding: '0.125rem 0.45rem', flexShrink: 0 }}>
+              Examen
+            </span>
+          )}
+        </div>
         {collection.description && (
           <p
             style={{

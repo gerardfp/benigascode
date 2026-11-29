@@ -7,6 +7,7 @@ import com.benigascode.content.domain.Collection;
 import com.benigascode.content.dto.CollectionDTO;
 import com.benigascode.content.repository.CollectionRepository;
 import com.benigascode.content.repository.CollectionVersionRepository;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.identity.domain.Role;
 import com.benigascode.identity.domain.User;
 import com.benigascode.identity.dto.UserDTO;
@@ -33,31 +34,36 @@ public class TeachingSpaceService {
     private final CollectionVersionRepository collectionVersionRepository;
     private final UserRepository userRepository;
     private final ContextService contextService;
+    private final ExamAccessService examAccessService;
 
     public TeachingSpaceService(TeachingSpaceRepository teachingSpaceRepository,
                                 TagRepository tagRepository,
                                 CollectionRepository collectionRepository,
                                 CollectionVersionRepository collectionVersionRepository,
                                 UserRepository userRepository,
-                                ContextService contextService) {
+                                ContextService contextService,
+                                ExamAccessService examAccessService) {
         this.teachingSpaceRepository = teachingSpaceRepository;
         this.tagRepository = tagRepository;
         this.collectionRepository = collectionRepository;
         this.collectionVersionRepository = collectionVersionRepository;
         this.userRepository = userRepository;
         this.contextService = contextService;
+        this.examAccessService = examAccessService;
     }
 
     @Transactional(readOnly = true)
     public List<TeachingSpaceDTO> getSpacesForUser(User user) {
         if (user.getRole() == Role.ADMIN || user.getRole() == Role.TEACHER) {
             return teachingSpaceRepository.findAllByOrderByNameAsc().stream()
-                .map(s -> toDTO(s, true))
+                .map(s -> toDTO(s, true, false))
                 .toList();
         } else {
             // ALUMNO: devolver los espacios a los que pertenece dinámicamente según su contexto, sin exponer etiquetas
+            boolean inExam = examAccessService != null && examAccessService.isStudentInExamMode(user);
             return contextService.findSpacesForStudent(user).stream()
-                .map(s -> toDTO(s, false))
+                .filter(s -> !inExam || (s.getCollections() != null && s.getCollections().stream().anyMatch(c -> c != null && c.isExamMode())))
+                .map(s -> toDTO(s, false, inExam))
                 .toList();
         }
     }
@@ -68,16 +74,25 @@ public class TeachingSpaceService {
             .orElseThrow(() -> new ResourceNotFoundException("Espacio docente no encontrado: " + spaceId));
 
         boolean isTeacherOrAdmin = user.getRole() == Role.TEACHER || user.getRole() == Role.ADMIN;
+        boolean inExam = false;
         if (user.getRole() == Role.STUDENT) {
             boolean matches = contextService.studentMatchesContext(user.getId(), space.getRequiredTagIds());
             if (!matches) {
                 throw new AccessDeniedException("No perteneces a este espacio docente");
             }
+            inExam = examAccessService != null && examAccessService.isStudentInExamMode(user);
+            if (inExam) {
+                boolean hasExamCol = space.getCollections() != null
+                        && space.getCollections().stream().anyMatch(c -> c != null && c.isExamMode());
+                if (!hasExamCol) {
+                    throw new AccessDeniedException("Modo examen activo: solo tienes acceso a las colecciones del examen");
+                }
+            }
         } else if (user.getRole() == Role.TEACHER) {
             assertTeacherOrAdmin(user, spaceId);
         }
 
-        return toDTO(space, isTeacherOrAdmin);
+        return toDTO(space, isTeacherOrAdmin, inExam);
     }
 
     @Transactional
@@ -228,14 +243,10 @@ public class TeachingSpaceService {
     }
 
     private TeachingSpaceDTO toDTO(TeachingSpace space) {
-        List<UUID> reqTagIds = space.getRequiredTagIds();
-        List<Tag> tags = (!reqTagIds.isEmpty()) ? tagRepository.findAllByIdIn(reqTagIds) : Collections.emptyList();
-        List<TagDTO> tagDTOs = tags.stream().map(TagDTO::fromEntity).toList();
-        int studentCount = contextService.countMatchingStudents(reqTagIds);
-        return toDTO(space, true);
+        return toDTO(space, true, false);
     }
 
-    private TeachingSpaceDTO toDTO(TeachingSpace space, boolean isTeacherOrAdmin) {
+    private TeachingSpaceDTO toDTO(TeachingSpace space, boolean isTeacherOrAdmin, boolean studentInExamMode) {
         List<TagDTO> tagDTOs = Collections.emptyList();
         int studentCount = 0;
         if (isTeacherOrAdmin) {
@@ -245,7 +256,10 @@ public class TeachingSpaceService {
             studentCount = contextService.countMatchingStudents(reqTagIds);
         }
         List<CollectionDTO> collections = space.getCollections() != null
-            ? space.getCollections().stream().map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null))).toList()
+            ? space.getCollections().stream()
+                .filter(c -> c != null && (isTeacherOrAdmin || (studentInExamMode ? c.isExamMode() : !c.isExamMode())))
+                .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
+                .toList()
             : Collections.emptyList();
         return TeachingSpaceDTO.fromEntity(space, tagDTOs, studentCount, collections);
     }

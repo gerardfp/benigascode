@@ -493,6 +493,11 @@ export const TeacherSpacesView: React.FC = () => {
                         onChange={() => handleToggleCollection(col.id)}
                       />
                       <span style={{ fontWeight: isSelected ? 600 : 400 }}>{col.title}</span>
+                      {col.examMode && (
+                        <span className="badge badge-danger" style={{ fontSize: '0.6875rem', padding: '0.1rem 0.4rem', marginLeft: 'auto' }}>
+                          Examen
+                        </span>
+                      )}
                     </label>
                   );
                 })}
@@ -933,9 +938,14 @@ export const TeacherSpacesView: React.FC = () => {
                     </td>
 
                     <td style={{ padding: '1rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-                        <BookOpen size={16} style={{ color: '#059669' }} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', flexWrap: 'wrap' }}>
+                        <BookOpen size={16} style={{ color: '#059669' }} aria-hidden="true" />
                         <span style={{ fontWeight: 600 }}>{space.collections?.length || 0}</span>
+                        {space.collections?.some(c => c.examMode) && (
+                          <span className="badge badge-danger" style={{ fontSize: '0.6875rem', padding: '0.125rem 0.45rem' }}>
+                            Examen
+                          </span>
+                        )}
                       </div>
                     </td>
 

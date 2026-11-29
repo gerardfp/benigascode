@@ -214,6 +214,13 @@ public class TeacherContentController {
         return ResponseEntity.ok(contentService.updateCollection(id, request, teacher));
     }
 
+    @PutMapping("/collections/{id}/exam-mode")
+    public ResponseEntity<TeacherCollectionDetailDTO> setCollectionExamMode(@PathVariable UUID id,
+                                                                            @RequestBody SetExamModeRequest request) {
+        User teacher = userService.getCurrentUser();
+        return ResponseEntity.ok(contentService.setCollectionExamMode(id, request.examMode(), teacher));
+    }
+
     @DeleteMapping("/collections/{id}")
     public ResponseEntity<Void> deleteCollection(@PathVariable UUID id) {
         User teacher = userService.getCurrentUser();

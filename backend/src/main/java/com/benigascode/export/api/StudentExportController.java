@@ -1,6 +1,7 @@
 package com.benigascode.export.api;
 
 import com.benigascode.content.dto.GitHubRepoDTO;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.content.service.GitHubOAuthService;
 import com.benigascode.export.dto.StudentExportPushRequest;
 import com.benigascode.export.dto.StudentExportResultDTO;
@@ -28,15 +29,18 @@ public class StudentExportController {
     private final StudentCatalogExportService catalogExportService;
     private final StudentGitHubExportService gitHubExportService;
     private final GitHubOAuthService gitHubOAuthService;
+    private final ExamAccessService examAccessService;
     private final UserService userService;
 
     public StudentExportController(StudentCatalogExportService catalogExportService,
                                    StudentGitHubExportService gitHubExportService,
                                    GitHubOAuthService gitHubOAuthService,
+                                   ExamAccessService examAccessService,
                                    UserService userService) {
         this.catalogExportService = catalogExportService;
         this.gitHubExportService = gitHubExportService;
         this.gitHubOAuthService = gitHubOAuthService;
+        this.examAccessService = examAccessService;
         this.userService = userService;
     }
 
@@ -46,6 +50,7 @@ public class StudentExportController {
     @GetMapping("/summary")
     public ResponseEntity<StudentExportSummaryDTO> getSummary() {
         User student = userService.getCurrentUser();
+        examAccessService.assertNotInExamMode(student);
         return ResponseEntity.ok(catalogExportService.getExportSummary(student));
     }
 
@@ -55,6 +60,7 @@ public class StudentExportController {
     @GetMapping(value = "/zip", produces = "application/zip")
     public ResponseEntity<byte[]> downloadZip() throws IOException {
         User student = userService.getCurrentUser();
+        examAccessService.assertNotInExamMode(student);
         byte[] zipData = catalogExportService.generateZip(student);
 
         String filename = "catalogo-ejercicios-benigascode.zip";
@@ -99,6 +105,7 @@ public class StudentExportController {
     @PostMapping("/github/push")
     public ResponseEntity<StudentExportResultDTO> pushToGitHub(@Valid @RequestBody StudentExportPushRequest request) {
         User student = userService.getCurrentUser();
+        examAccessService.assertNotInExamMode(student);
         StudentExportResultDTO result = gitHubExportService.exportToGitHub(student, request);
         return ResponseEntity.ok(result);
     }

@@ -65,6 +65,7 @@ public class ContentService {
     private final TeachingSpaceRepository teachingSpaceRepository;
     private final ContextService contextService;
     private final SubmissionService submissionService;
+    private final ExamAccessService examAccessService;
     private final ObjectMapper objectMapper;
 
     public ContentService(CollectionRepository collectionRepository,
@@ -83,6 +84,7 @@ public class ContentService {
                           TeachingSpaceRepository teachingSpaceRepository,
                           ContextService contextService,
                           SubmissionService submissionService,
+                          ExamAccessService examAccessService,
                           ObjectMapper objectMapper) {
         this.collectionRepository = collectionRepository;
         this.collectionVersionRepository = collectionVersionRepository;
@@ -100,6 +102,7 @@ public class ContentService {
         this.teachingSpaceRepository = teachingSpaceRepository;
         this.contextService = contextService;
         this.submissionService = submissionService;
+        this.examAccessService = examAccessService;
         this.objectMapper = objectMapper;
     }
 
@@ -109,6 +112,15 @@ public class ContentService {
             return collectionRepository.findAll().stream()
                     .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
                     .toList();
+        }
+
+        if (examAccessService != null) {
+            List<Collection> examCols = examAccessService.getActiveExamCollectionsForStudent(user);
+            if (!examCols.isEmpty()) {
+                return examCols.stream()
+                        .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
+                        .toList();
+            }
         }
 
         Set<Collection> myCollections = new LinkedHashSet<>();
@@ -148,6 +160,7 @@ public class ContentService {
         myCollections.addAll(collectionRepository.findAccessibleCollectionsByUserId(user.getId()));
 
         return myCollections.stream()
+                .filter(c -> c != null && !c.isExamMode())
                 .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
                 .toList();
     }
@@ -169,7 +182,11 @@ public class ContentService {
 
     @Transactional(readOnly = true)
     public List<CollectionDTO> getPublicCollections(User user) {
+        if (user != null && user.getRole() == Role.STUDENT && examAccessService != null && examAccessService.isStudentInExamMode(user)) {
+            return List.of();
+        }
         return collectionRepository.findPublicCollections().stream()
+                .filter(c -> c != null && !c.isExamMode())
                 .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
                 .toList();
     }
@@ -180,6 +197,15 @@ public class ContentService {
             return collectionRepository.findAll().stream()
                     .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
                     .toList();
+        }
+
+        if (examAccessService != null) {
+            List<Collection> examCols = examAccessService.getActiveExamCollectionsForStudent(user);
+            if (!examCols.isEmpty()) {
+                return examCols.stream()
+                        .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
+                        .toList();
+            }
         }
 
         Set<Collection> accessible = new HashSet<>();
@@ -194,6 +220,7 @@ public class ContentService {
         accessible.addAll(collectionRepository.findAccessibleCollectionsByUserId(user.getId()));
 
         return accessible.stream()
+                .filter(c -> c != null && !c.isExamMode())
                 .map(c -> CollectionDTO.from(c, collectionVersionRepository.findLatestByCollectionId(c.getId()).orElse(null)))
                 .toList();
     }
@@ -372,7 +399,12 @@ public class ContentService {
     @Transactional(readOnly = true)
     public ExerciseDTO getExerciseVersion(UUID exerciseVersionId, UUID collectionId, User user) {
         ExerciseVersion version = exerciseVersionRepository.findById(exerciseVersionId)
+                .or(() -> exerciseRepository.findById(exerciseVersionId).flatMap(e -> exerciseVersionRepository.findLatestByExerciseId(e.getId())))
                 .orElseThrow(() -> new ResourceNotFoundException("Ejercicio no encontrado"));
+
+        if (examAccessService != null && user != null) {
+            examAccessService.assertCanAccessExercise(user, version.getExercise(), collectionId);
+        }
 
         Map<String, String> templates = resolveStarterTemplates(version, collectionId);
         String defaultLanguage = resolveDefaultLanguage(version, collectionId, user, templates);
@@ -425,6 +457,7 @@ public class ContentService {
         if (collectionId == null || language == null || language.isBlank() || user == null) return;
         Collection collection = collectionRepository.findById(collectionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Colección no encontrada"));
+        assertCanAccessCollection(user, collection);
         String cleanLang = normalizeLanguageKey(language);
         if (cleanLang == null) cleanLang = "java";
 
@@ -448,7 +481,12 @@ public class ContentService {
     @Transactional(readOnly = true)
     public List<PublicTestDTO> getPublicTests(UUID exerciseVersionId, User user) {
         ExerciseVersion version = exerciseVersionRepository.findById(exerciseVersionId)
+                .or(() -> exerciseRepository.findById(exerciseVersionId).flatMap(e -> exerciseVersionRepository.findLatestByExerciseId(e.getId())))
                 .orElseThrow(() -> new ResourceNotFoundException("Ejercicio no encontrado"));
+
+        if (examAccessService != null && user != null) {
+            examAccessService.assertCanAccessExercise(user, version.getExercise(), null);
+        }
 
         List<PublicTestDTO> publicTests = new ArrayList<>();
         try {
@@ -473,6 +511,9 @@ public class ContentService {
 
     @Transactional
     public CollectionDTO claimAccessWithKey(String rawKey, User student) {
+        if (examAccessService != null) {
+            examAccessService.assertNotInExamMode(student);
+        }
         String hash = sha256(rawKey.trim());
         AccessKey key = accessKeyRepository.findByKeyHash(hash)
                 .orElseThrow(() -> new ResourceNotFoundException("Clave de acceso no válida o inexistente"));
@@ -481,9 +522,12 @@ public class ContentService {
             throw new ValidationException("La clave de acceso ha caducado, ha sido revocada o ha alcanzado su límite de usos");
         }
 
-        key.incrementUses();
-
         Collection collection = key.getCollection();
+        if (collection != null && collection.isExamMode()) {
+            throw new AccessDeniedException("Esta colección se encuentra actualmente en modo examen");
+        }
+
+        key.incrementUses();
         if (!accessGrantRepository.existsByUserIdAndCollectionId(student.getId(), collection.getId())) {
             AccessGrant grant = new AccessGrant(student, collection, "KEY");
             accessGrantRepository.save(grant);
@@ -1229,6 +1273,7 @@ public class ContentService {
                 cv.getTitle(),
                 cv.getDescription(),
                 col.getVisibility(),
+                col.isExamMode(),
                 cv.getVersionNumber(),
                 "java",
                 "java-21",
@@ -1250,7 +1295,11 @@ public class ContentService {
         }
 
         String visibility = req.visibility() != null ? req.visibility().toUpperCase() : "PUBLIC";
-        Collection collection = collectionRepository.save(new Collection(cleanSlug, visibility));
+        Collection toSave = new Collection(cleanSlug, visibility);
+        if (req.examMode() != null) {
+            toSave.setExamMode(req.examMode());
+        }
+        Collection collection = collectionRepository.save(toSave);
 
         CollectionVersion version = buildCollectionVersion(collection, 1, req);
         collectionVersionRepository.save(version);
@@ -1274,6 +1323,9 @@ public class ContentService {
         if (req.visibility() != null) {
             collection.setVisibility(req.visibility().toUpperCase());
         }
+        if (req.examMode() != null) {
+            collection.setExamMode(req.examMode());
+        }
         collectionRepository.save(collection);
 
         Optional<CollectionVersion> latest = collectionVersionRepository.findLatestByCollectionId(collection.getId());
@@ -1282,6 +1334,17 @@ public class ContentService {
         CollectionVersion version = buildCollectionVersion(collection, nextVersion, req);
         collectionVersionRepository.save(version);
 
+        return getTeacherCollectionDetail(collection.getId());
+    }
+
+    @Transactional
+    public TeacherCollectionDetailDTO setCollectionExamMode(UUID collectionId, boolean examMode, User teacher) {
+        Collection collection = collectionRepository.findById(collectionId)
+                .or(() -> collectionVersionRepository.findById(collectionId).map(CollectionVersion::getCollection))
+                .orElseThrow(() -> new ResourceNotFoundException("Colección no encontrada"));
+
+        collection.setExamMode(examMode);
+        collectionRepository.save(collection);
         return getTeacherCollectionDetail(collection.getId());
     }
 
@@ -1368,8 +1431,15 @@ public class ContentService {
     }
 
     public void assertCanAccessCollection(User user, Collection collection) {
+        if (examAccessService != null) {
+            examAccessService.assertCanAccessCollection(user, collection);
+            return;
+        }
         if (user.getRole() == Role.TEACHER || user.getRole() == Role.ADMIN) {
             return;
+        }
+        if (collection.isExamMode()) {
+            throw new AccessDeniedException("Esta colección se encuentra actualmente en modo examen");
         }
         if ("PUBLIC".equalsIgnoreCase(collection.getVisibility())) {
             return;

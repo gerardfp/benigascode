@@ -7,6 +7,7 @@ import com.benigascode.content.domain.ExerciseVersion;
 import com.benigascode.content.repository.ExerciseRepository;
 import com.benigascode.content.repository.ExerciseVersionRepository;
 import com.benigascode.content.service.ContentService;
+import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.common.util.LanguageDetector;
 import com.benigascode.identity.domain.User;
 import com.benigascode.submissions.domain.StudentWorkspace;
@@ -26,15 +27,18 @@ public class StudentWorkspaceService {
     private final ExerciseRepository exerciseRepository;
     private final ExerciseVersionRepository exerciseVersionRepository;
     private final ContentService contentService;
+    private final ExamAccessService examAccessService;
 
     public StudentWorkspaceService(StudentWorkspaceRepository workspaceRepository,
                                    ExerciseRepository exerciseRepository,
                                    ExerciseVersionRepository exerciseVersionRepository,
-                                   ContentService contentService) {
+                                   ContentService contentService,
+                                   ExamAccessService examAccessService) {
         this.workspaceRepository = workspaceRepository;
         this.exerciseRepository = exerciseRepository;
         this.exerciseVersionRepository = exerciseVersionRepository;
         this.contentService = contentService;
+        this.examAccessService = examAccessService;
     }
 
     private Exercise resolveExercise(UUID idOrVersionId) {
@@ -46,6 +50,9 @@ public class StudentWorkspaceService {
     @Transactional
     public void recordPreview(UUID exerciseId, PreviewRunRequest request, User student) {
         Exercise exercise = resolveExercise(exerciseId);
+        if (examAccessService != null) {
+            examAccessService.assertCanAccessExercise(student, exercise, null);
+        }
         StudentWorkspace workspace = workspaceRepository.findByStudentIdAndExerciseId(student.getId(), exercise.getId())
                 .orElseGet(() -> new StudentWorkspace(student, exercise, request.sourceCode(), request.language()));
         workspace.setLastPreviewAt(Instant.now());
@@ -55,6 +62,9 @@ public class StudentWorkspaceService {
     @Transactional(readOnly = true)
     public StudentWorkspaceDTO getWorkspace(UUID exerciseIdOrVersionId, User student) {
         Exercise exercise = resolveExercise(exerciseIdOrVersionId);
+        if (examAccessService != null) {
+            examAccessService.assertCanAccessExercise(student, exercise, null);
+        }
         return workspaceRepository.findByStudentIdAndExerciseId(student.getId(), exercise.getId())
                 .map(ws -> new StudentWorkspaceDTO(exercise.getId(), ws.getSourceCode(), ws.getUpdatedAt(), false, ws.getLanguage()))
                 .orElseGet(() -> {
@@ -72,6 +82,9 @@ public class StudentWorkspaceService {
     @Transactional
     public StudentWorkspaceDTO saveWorkspace(UUID exerciseIdOrVersionId, SaveWorkspaceRequest request, User student) {
         Exercise exercise = resolveExercise(exerciseIdOrVersionId);
+        if (examAccessService != null) {
+            examAccessService.assertCanAccessExercise(student, exercise, null);
+        }
         String lang = request.language();
         if (lang == null || lang.isBlank()) {
             lang = LanguageDetector.detect(request.sourceCode());
