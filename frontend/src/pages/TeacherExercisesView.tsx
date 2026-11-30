@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
 import { Exercise, AssetDTO, TeacherCollectionDetail, ValidateSolutionsResponse } from '../types';
 import { MarkdownView } from '../components/MarkdownView';
@@ -2168,19 +2168,31 @@ export const TeacherExercisesView: React.FC = () => {
                         </td>
                       <td style={{ padding: '0.875rem 1.25rem', textAlign: 'right' }}>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                          <Link
+                            to={`/exercise/${ex.id}`}
+                            state={{ from: '/teacher/exercises' }}
+                            className="btn-table-action"
+                            style={{ textDecoration: 'none' }}
+                            title="Resolver ejercicio"
+                            aria-label={`Resolver ${ex.title}`}
+                          >
+                            <Play size={15} aria-hidden="true" />
+                          </Link>
                           <button
                             onClick={() => handleOpenEdit(ex.id)}
                             className="btn-table-action"
                             title="Editar ejercicio"
+                            aria-label={`Editar ${ex.title}`}
                           >
-                            <Edit3 size={15} />
+                            <Edit3 size={15} aria-hidden="true" />
                           </button>
                           <button
                             onClick={() => handleDeleteExercise(ex.id, ex.title)}
                             className="btn-table-action-danger"
                             title="Eliminar ejercicio"
+                            aria-label={`Eliminar ${ex.title}`}
                           >
-                            <Trash2 size={15} />
+                            <Trash2 size={15} aria-hidden="true" />
                           </button>
                         </div>
                       </td>

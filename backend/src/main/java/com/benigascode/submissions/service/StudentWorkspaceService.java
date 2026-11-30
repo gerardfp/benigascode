@@ -10,6 +10,7 @@ import com.benigascode.content.repository.ExerciseVersionRepository;
 import com.benigascode.content.service.ContentService;
 import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.common.util.LanguageDetector;
+import com.benigascode.identity.domain.Role;
 import com.benigascode.identity.domain.User;
 import com.benigascode.submissions.domain.PreviewRunEvent;
 import com.benigascode.submissions.domain.StudentWorkspace;
@@ -80,7 +81,7 @@ public class StudentWorkspaceService {
         workspace.setLastPreviewAt(now);
         workspaceRepository.save(workspace);
 
-        if (previewRunEventRepository != null) {
+        if (previewRunEventRepository != null && (student.getRole() == null || student.getRole() == Role.STUDENT)) {
             boolean compileSuccess = response != null && response.compileSuccess();
             int totalTests = response != null && response.testResults() != null ? response.testResults().size() : 0;
             int testsPassed = response != null && response.testResults() != null

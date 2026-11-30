@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useLocation, Link } from 'react-router-dom';
 import { CheckCircle2, FileText, History, Clock, ChevronLeft, ChevronRight, ArrowLeft, Copy, Clipboard, Check, Code2, Terminal, Save, Lock, Bug } from 'lucide-react';
 import { MarkdownView } from '../components/MarkdownView';
 import { api } from '../services/api';
@@ -144,6 +144,8 @@ export const ExerciseView: React.FC = () => {
     collectionId?: string;
     exerciseId: string;
   }>();
+  const location = useLocation();
+  const backTarget = (location.state as { from?: string } | null)?.from || '/';
 
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [publicTests, setPublicTests] = useState<PublicTest[]>([]);
@@ -1107,7 +1109,7 @@ export const ExerciseView: React.FC = () => {
         {errorMsg ? (
           <div role="alert" className="card" style={{ textAlign: 'center', padding: '2rem', maxWidth: 480, margin: '0 auto' }}>
             <p style={{ color: '#b91c1c', fontWeight: 600, margin: '0 0 1.25rem' }}>{errorMsg}</p>
-            <Link to="/" className="btn-primary" style={{ textDecoration: 'none' }}>
+            <Link to={backTarget} className="btn-primary" style={{ textDecoration: 'none' }}>
               Volver
             </Link>
           </div>
@@ -1211,7 +1213,7 @@ export const ExerciseView: React.FC = () => {
               </Link>
             ) : (
               <Link
-                to="/"
+                to={backTarget}
                 className="btn-secondary"
                 style={{
                   textDecoration: 'none',
@@ -1223,9 +1225,10 @@ export const ExerciseView: React.FC = () => {
                   color: '#475569',
                   borderRadius: '0.375rem',
                 }}
-                title="Volver al Dashboard"
+                title="Volver"
+                aria-label="Volver"
               >
-                <ArrowLeft size={16} />
+                <ArrowLeft size={16} aria-hidden="true" />
               </Link>
             )}
 
