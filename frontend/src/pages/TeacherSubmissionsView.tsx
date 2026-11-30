@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
 import { TeacherSubmissionItem, TeacherSubmissionDetail, Course, Group, TeachingSpace } from '../types';
 import { SortableHeader } from '../components/SortableHeader';
@@ -7,11 +8,13 @@ import { RotateCw } from 'lucide-react';
 type GroupingMode = 'flat' | 'student' | 'exercise' | 'status';
 
 export const TeacherSubmissionsView: React.FC = () => {
+  const [searchParams] = useSearchParams();
   const [submissions, setSubmissions] = useState<TeacherSubmissionItem[]>([]);
   const [spaces, setSpaces] = useState<TeachingSpace[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
-  const [selectedSpaceId, setSelectedSpaceId] = useState<string>('');
+  const [selectedSpaceId, setSelectedSpaceId] = useState<string>(() => searchParams.get('spaceId') || '');
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(() => searchParams.get('studentId') || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,7 +62,7 @@ export const TeacherSubmissionsView: React.FC = () => {
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('');
-  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>(() => searchParams.get('search') || '');
   const [groupingMode, setGroupingMode] = useState<GroupingMode>('flat');
 
   // Modal de Detalle
@@ -100,6 +103,7 @@ export const TeacherSubmissionsView: React.FC = () => {
         spaceId: selectedSpaceId || selectedCourseId || undefined,
         courseId: selectedCourseId || undefined,
         groupId: selectedGroupId || undefined,
+        studentId: selectedStudentId || undefined,
         status: selectedStatus || undefined,
         search: searchTerm || undefined,
       });
@@ -384,7 +388,10 @@ export const TeacherSubmissionsView: React.FC = () => {
                 placeholder="Nombre, email o ejercicio..."
                 className="input-field"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  if (selectedStudentId) setSelectedStudentId('');
+                }}
                 onKeyDown={handleSearchKeyDown}
                 style={{ width: '100%', fontSize: '0.875rem' }}
               />

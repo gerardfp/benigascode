@@ -611,6 +611,32 @@ export interface TeacherInsightsDTO {
   studentDetail?: StudentInsightsDTO;
 }
 
+export type SpaceActivityEventType = 'SUBMISSION' | 'PREVIEW';
+export type SpaceActivityEventStatus = 'PASSED' | 'PARTIAL' | 'FAILED' | 'UNKNOWN';
+
+export interface SpaceActivityEvent {
+  exerciseKey: string;
+  type: SpaceActivityEventType;
+  status: SpaceActivityEventStatus;
+  timestampMs: number;
+}
+
+export interface SpaceStudentActivitySeries {
+  id: string;
+  fullName: string;
+  username: string;
+  createdAt?: string;
+  tags: Tag[];
+  events: SpaceActivityEvent[];
+}
+
+export interface TeacherSpaceActivityInsightsDTO {
+  spaceId: string;
+  spaceName: string;
+  spaceCreatedAt?: string;
+  students: SpaceStudentActivitySeries[];
+}
+
 export interface TeacherSubmissionItem {
   id: string;
   studentId: string;

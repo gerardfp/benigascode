@@ -1,6 +1,7 @@
 package com.benigascode.submissions.service;
 
 import com.benigascode.submissions.dto.PreviewRunRequest;
+import com.benigascode.submissions.dto.PreviewRunResponse;
 import com.benigascode.common.exception.ResourceNotFoundException;
 import com.benigascode.content.domain.Exercise;
 import com.benigascode.content.domain.ExerciseVersion;
@@ -10,10 +11,13 @@ import com.benigascode.content.service.ContentService;
 import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.common.util.LanguageDetector;
 import com.benigascode.identity.domain.User;
+import com.benigascode.submissions.domain.PreviewRunEvent;
 import com.benigascode.submissions.domain.StudentWorkspace;
 import com.benigascode.submissions.dto.SaveWorkspaceRequest;
 import com.benigascode.submissions.dto.StudentWorkspaceDTO;
+import com.benigascode.submissions.repository.PreviewRunEventRepository;
 import com.benigascode.submissions.repository.StudentWorkspaceRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +28,7 @@ import java.util.UUID;
 public class StudentWorkspaceService {
 
     private final StudentWorkspaceRepository workspaceRepository;
+    private final PreviewRunEventRepository previewRunEventRepository;
     private final ExerciseRepository exerciseRepository;
     private final ExerciseVersionRepository exerciseVersionRepository;
     private final ContentService contentService;
@@ -34,7 +39,18 @@ public class StudentWorkspaceService {
                                    ExerciseVersionRepository exerciseVersionRepository,
                                    ContentService contentService,
                                    ExamAccessService examAccessService) {
+        this(workspaceRepository, null, exerciseRepository, exerciseVersionRepository, contentService, examAccessService);
+    }
+
+    @Autowired
+    public StudentWorkspaceService(StudentWorkspaceRepository workspaceRepository,
+                                   PreviewRunEventRepository previewRunEventRepository,
+                                   ExerciseRepository exerciseRepository,
+                                   ExerciseVersionRepository exerciseVersionRepository,
+                                   ContentService contentService,
+                                   ExamAccessService examAccessService) {
         this.workspaceRepository = workspaceRepository;
+        this.previewRunEventRepository = previewRunEventRepository;
         this.exerciseRepository = exerciseRepository;
         this.exerciseVersionRepository = exerciseVersionRepository;
         this.contentService = contentService;
@@ -49,14 +65,41 @@ public class StudentWorkspaceService {
 
     @Transactional
     public void recordPreview(UUID exerciseId, PreviewRunRequest request, User student) {
+        recordPreview(exerciseId, request, null, student);
+    }
+
+    @Transactional
+    public void recordPreview(UUID exerciseId, PreviewRunRequest request, PreviewRunResponse response, User student) {
         Exercise exercise = resolveExercise(exerciseId);
         if (examAccessService != null) {
             examAccessService.assertCanAccessExercise(student, exercise, null);
         }
+        Instant now = Instant.now();
         StudentWorkspace workspace = workspaceRepository.findByStudentIdAndExerciseId(student.getId(), exercise.getId())
                 .orElseGet(() -> new StudentWorkspace(student, exercise, request.sourceCode(), request.language()));
-        workspace.setLastPreviewAt(Instant.now());
+        workspace.setLastPreviewAt(now);
         workspaceRepository.save(workspace);
+
+        if (previewRunEventRepository != null) {
+            boolean compileSuccess = response != null && response.compileSuccess();
+            int totalTests = response != null && response.testResults() != null ? response.testResults().size() : 0;
+            int testsPassed = response != null && response.testResults() != null
+                    ? (int) response.testResults().stream().filter(PreviewRunResponse.PreviewTestResult::passed).count()
+                    : 0;
+            String status = response != null
+                    ? PreviewRunEvent.computeStatus(compileSuccess, testsPassed, totalTests)
+                    : "UNKNOWN";
+            previewRunEventRepository.save(new PreviewRunEvent(
+                    student,
+                    exercise.getId(),
+                    exercise.getSlug(),
+                    compileSuccess,
+                    testsPassed,
+                    totalTests,
+                    status,
+                    now
+            ));
+        }
     }
 
     @Transactional(readOnly = true)

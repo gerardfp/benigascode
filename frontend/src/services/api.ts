@@ -1,4 +1,4 @@
-import { User, Collection, Exercise, PublicTest, Activity, Course, Group, Submission, Evaluation, PreviewRunResult, GitRepository, GitHubRepo, GitHubConfig, GitHubUserProfile, DeployKey, StudentWorkspace, StudentProgress, AssetDTO, TeacherExerciseDetail, SaveExerciseRequest, TeacherCollectionDetail, SaveCollectionRequest, CollectionProgressDTO, StudentInsightsDTO, TeacherInsightsDTO, TeacherSubmissionItem, TeacherSubmissionDetail, InvitationCode, ValidateInvitationResponse, TeacherStudent, CatalogConflictStrategy, CatalogImportRequest, CatalogImportPreviewDTO, CatalogImportResultDTO, CatalogExportPushRequest, CatalogExportPushResultDTO, CourseCollectionDTO, AuthorizedTeacherDTO, Tag, StudentTag, TeachingSpace, ContextPreviewDTO, BulkCreateStudentItem, BulkCreateStudentResponse, BulkAddTeacherResponse, ExerciseTag, ValidateSolutionsRequest, ValidateSolutionsResponse, GenerateTestOutputsRequest, GenerateTestOutputsResponse, StudentExportSummary, StudentExportPushRequest, StudentExportResult } from '../types';
+import { User, Collection, Exercise, PublicTest, Activity, Course, Group, Submission, Evaluation, PreviewRunResult, GitRepository, GitHubRepo, GitHubConfig, GitHubUserProfile, DeployKey, StudentWorkspace, StudentProgress, AssetDTO, TeacherExerciseDetail, SaveExerciseRequest, TeacherCollectionDetail, SaveCollectionRequest, CollectionProgressDTO, StudentInsightsDTO, TeacherInsightsDTO, TeacherSpaceActivityInsightsDTO, TeacherSubmissionItem, TeacherSubmissionDetail, InvitationCode, ValidateInvitationResponse, TeacherStudent, CatalogConflictStrategy, CatalogImportRequest, CatalogImportPreviewDTO, CatalogImportResultDTO, CatalogExportPushRequest, CatalogExportPushResultDTO, CourseCollectionDTO, AuthorizedTeacherDTO, Tag, StudentTag, TeachingSpace, ContextPreviewDTO, BulkCreateStudentItem, BulkCreateStudentResponse, BulkAddTeacherResponse, ExerciseTag, ValidateSolutionsRequest, ValidateSolutionsResponse, GenerateTestOutputsRequest, GenerateTestOutputsResponse, StudentExportSummary, StudentExportPushRequest, StudentExportResult } from '../types';
 
 
 
@@ -542,6 +542,19 @@ export const api = {
     request<StudentInsightsDTO>('/me/insights'),
 
   // Insights y Envíos (Profesor)
+  getTeacherSpaceActivityInsights: (
+    spaceId: string,
+    params?: { from?: string; to?: string }
+  ): Promise<TeacherSpaceActivityInsightsDTO> => {
+    const sp = new URLSearchParams();
+    if (params?.from) sp.set('from', params.from);
+    if (params?.to) sp.set('to', params.to);
+    const qs = sp.toString();
+    return request<TeacherSpaceActivityInsightsDTO>(
+      `/teacher/spaces/${spaceId}/activity-insights${qs ? `?${qs}` : ''}`
+    );
+  },
+
   getTeacherInsights: (params?: {
     spaceId?: string;
     teachingSpaceId?: string;

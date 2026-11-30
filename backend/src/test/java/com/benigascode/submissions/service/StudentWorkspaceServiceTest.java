@@ -7,17 +7,66 @@ import com.benigascode.content.repository.ExerciseVersionRepository;
 import com.benigascode.content.service.ContentService;
 import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.identity.domain.User;
+import com.benigascode.submissions.domain.PreviewRunEvent;
 import com.benigascode.submissions.domain.StudentWorkspace;
 import com.benigascode.submissions.dto.PreviewRunRequest;
+import com.benigascode.submissions.dto.PreviewRunResponse;
+import com.benigascode.submissions.repository.PreviewRunEventRepository;
 import com.benigascode.submissions.repository.StudentWorkspaceRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class StudentWorkspaceServiceTest {
+    @Test
+    void recordsPreviewEventWithStatusAndMetrics() {
+        var workspaceRepo = mock(StudentWorkspaceRepository.class);
+        var previewEventRepo = mock(PreviewRunEventRepository.class);
+        var exercises = mock(ExerciseRepository.class);
+        var student = mock(User.class);
+        UUID studentId = UUID.randomUUID();
+        when(student.getId()).thenReturn(studentId);
+        var exercise = new Exercise("suma-dos-numeros");
+        exercise.setId(UUID.randomUUID());
+        when(exercises.findById(exercise.getId())).thenReturn(Optional.of(exercise));
+        when(workspaceRepo.findByStudentIdAndExerciseId(studentId, exercise.getId())).thenReturn(Optional.empty());
+
+        var service = new StudentWorkspaceService(
+                workspaceRepo,
+                previewEventRepo,
+                exercises,
+                mock(ExerciseVersionRepository.class),
+                mock(ContentService.class),
+                mock(ExamAccessService.class)
+        );
+
+        var runRes = new PreviewRunResponse(
+                true,
+                "",
+                "",
+                List.of(
+                        new PreviewRunResponse.PreviewTestResult("t1", "Test 1", "PASSED", 12, "3", "", "3", true),
+                        new PreviewRunResponse.PreviewTestResult("t2", "Test 2", "FAILED", 15, "0", "", "5", false)
+                )
+        );
+
+        service.recordPreview(exercise.getId(), new PreviewRunRequest("code", "java"), runRes, student);
+
+        var eventCaptor = ArgumentCaptor.forClass(PreviewRunEvent.class);
+        verify(previewEventRepo).save(eventCaptor.capture());
+        PreviewRunEvent saved = eventCaptor.getValue();
+        assertEquals(exercise.getId(), saved.getExerciseId());
+        assertEquals("suma-dos-numeros", saved.getExerciseSlug());
+        assertTrue(saved.isCompileSuccess());
+        assertEquals(1, saved.getTestsPassed());
+        assertEquals(2, saved.getTotalTests());
+        assertEquals("PARTIAL", saved.getStatus());
+        assertNotNull(saved.getCreatedAt());
+    }
     @Test
     void recordsPreviewWithoutOverwritingSavedDraft() {
         var repository = mock(StudentWorkspaceRepository.class);

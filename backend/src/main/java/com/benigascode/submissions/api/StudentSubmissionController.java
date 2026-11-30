@@ -134,7 +134,8 @@ public class StudentSubmissionController {
             @PathVariable UUID exerciseVersionId,
             @Valid @RequestBody PreviewRunRequest request) {
         User user = userService.getCurrentUser();
-        workspaceService.recordPreview(exerciseVersionId, request, user);
-        return ResponseEntity.ok(submissionService.previewRun(exerciseVersionId, request, user));
+        PreviewRunResponse response = submissionService.previewRun(exerciseVersionId, request, user);
+        workspaceService.recordPreview(exerciseVersionId, request, response, user);
+        return ResponseEntity.ok(response);
     }
 }

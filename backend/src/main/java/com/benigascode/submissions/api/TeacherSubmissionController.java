@@ -8,6 +8,7 @@ import com.benigascode.identity.service.UserService;
 import com.benigascode.submissions.dto.*;
 import com.benigascode.submissions.service.StudentProgressService;
 import com.benigascode.submissions.service.SubmissionService;
+import com.benigascode.submissions.service.TeacherSpaceActivityInsightsService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,6 +25,7 @@ public class TeacherSubmissionController {
 
     private final SubmissionService submissionService;
     private final StudentProgressService progressService;
+    private final TeacherSpaceActivityInsightsService spaceActivityInsightsService;
     private final UserService userService;
     private final TeacherStudentService studentService;
     private final StudentWorkspaceRepository workspaceRepository;
@@ -31,6 +33,7 @@ public class TeacherSubmissionController {
 
     public TeacherSubmissionController(SubmissionService submissionService,
                                        StudentProgressService progressService,
+                                       TeacherSpaceActivityInsightsService spaceActivityInsightsService,
                                        UserService userService,
                                        TeacherStudentService studentService,
                                        StudentWorkspaceRepository workspaceRepository,
@@ -40,10 +43,21 @@ public class TeacherSubmissionController {
         this.exerciseVersionRepository = exerciseVersionRepository;
         this.submissionService = submissionService;
         this.progressService = progressService;
+        this.spaceActivityInsightsService = spaceActivityInsightsService;
         this.userService = userService;
     }
 
-    // 1. Insights generales, por grupo o por alumno
+    // 1. Insights de actividad temporal por alumno en un espacio docente
+    @GetMapping("/spaces/{spaceId}/activity-insights")
+    public ResponseEntity<TeacherSpaceActivityInsightsDTO> getSpaceActivityInsights(
+            @PathVariable UUID spaceId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        User teacher = userService.getCurrentUser();
+        return ResponseEntity.ok(spaceActivityInsightsService.getSpaceActivityInsights(spaceId, from, to, teacher));
+    }
+
+    // 1.1 Insights legados
     @GetMapping("/insights")
     public ResponseEntity<TeacherInsightsDTO> getTeacherInsights(
             @RequestParam(required = false) UUID courseId,

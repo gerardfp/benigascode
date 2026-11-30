@@ -22,6 +22,16 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, UUID> {
     @Query("SELECT e FROM Evaluation e WHERE e.submission.student.id = :studentId ORDER BY e.createdAt ASC")
     List<Evaluation> findByStudentId(@Param("studentId") UUID studentId);
 
+    @Query("SELECT e FROM Evaluation e WHERE e.submission.student.id IN :studentIds " +
+           "AND e.submission.createdAt >= :from " +
+           "AND e.submission.createdAt <= :to " +
+           "ORDER BY e.createdAt ASC")
+    List<Evaluation> findForStudentsInWindow(
+            @Param("studentIds") java.util.Collection<UUID> studentIds,
+            @Param("from") java.time.Instant from,
+            @Param("to") java.time.Instant to
+    );
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Evaluation e SET e.exerciseVersion = :exerciseVersion WHERE e.exerciseVersion IS NULL AND e.submission.id IN (SELECT s.id FROM Submission s WHERE s.exerciseSlug = :slug)")
     int reassociateEvaluationsForSlug(@Param("slug") String slug, @Param("exerciseVersion") ExerciseVersion exerciseVersion);

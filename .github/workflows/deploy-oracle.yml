@@ -75,9 +75,10 @@ jobs:
             echo "🐳 Reconstruyendo y arrancando servicios Docker..."
             docker compose --env-file /opt/benigascode/.env -f deployment/docker-compose.prod.yml up -d --build --remove-orphans
 
-            # 5. Limpieza preventiva de imágenes antiguas sin etiqueta para liberar disco
-            echo "🧹 Limpiando imágenes antiguas en desuso..."
+            # 5. Limpieza preventiva de imágenes antiguas sin etiqueta y build cache antigua
+            echo "🧹 Limpiando imágenes antiguas y build cache en desuso..."
             docker image prune -f
+            docker builder prune -af --filter "until=24h"
 
             # 6. Esperar a estabilización y verificar estado
             echo "⏳ Esperando inicio de servicios..."

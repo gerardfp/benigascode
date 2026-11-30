@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +17,21 @@ import java.util.UUID;
 @Repository
 public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     List<Submission> findByStudentIdOrderByCreatedAtDesc(UUID studentId);
+
+    @Query("SELECT s FROM Submission s " +
+           "LEFT JOIN FETCH s.exerciseVersion ev " +
+           "LEFT JOIN FETCH ev.exercise " +
+           "LEFT JOIN FETCH s.activityVersion av " +
+           "LEFT JOIN FETCH av.activity " +
+           "WHERE s.student.id IN :studentIds " +
+           "AND s.createdAt >= :from " +
+           "AND s.createdAt <= :to " +
+           "ORDER BY s.createdAt ASC")
+    List<Submission> findForStudentsInWindow(
+            @Param("studentIds") Collection<UUID> studentIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to
+    );
 
     @Query("SELECT s FROM Submission s WHERE s.student.id = :studentId AND s.activityVersion.id = :activityVersionId ORDER BY s.createdAt DESC")
     List<Submission> findByStudentAndActivityVersion(UUID studentId, UUID activityVersionId);
