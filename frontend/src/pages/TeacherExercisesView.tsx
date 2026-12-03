@@ -77,11 +77,12 @@ export const TeacherExercisesView: React.FC = () => {
 
   const isTagExprActive = !parsedTagExpr.isEmpty && parsedTagExpr.isValid && !!parsedTagExpr.evaluate;
 
-  // Sorting state
+  // Sorting & filtering state
   type ExerciseSortKey = 'title' | 'difficulty' | 'slug' | 'tags' | 'collections' | 'createdAt';
   const [sortKey, setSortKey] = useState<ExerciseSortKey>('title');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [difficultyFilter, setDifficultyFilter] = useState<string>('ALL');
+  const [collectionFilter, setCollectionFilter] = useState<string>('ALL');
 
   const handleSort = (key: ExerciseSortKey) => {
     if (sortKey === key) {
@@ -358,19 +359,19 @@ export const TeacherExercisesView: React.FC = () => {
   const isExerciseInCollection = (ex: Exercise, col: TeacherCollectionDetail): boolean => {
     const exIdNorm = normalizeId(ex.id);
     const exSlugNorm = (ex.slug || '').toLowerCase().trim();
-    const items = col.exercises || (col as any).items || [];
+    const rawItems = col.exercises ?? (col as any).items;
 
-    const inItems = items.some((item: any) => {
-      const itemExId = normalizeId(item.exerciseId);
-      if (itemExId && itemExId === exIdNorm) return true;
-      const itemSlug = (item.exerciseSlug || '').toLowerCase().trim();
-      if (itemSlug && itemSlug === exSlugNorm) return true;
-      const itemId = normalizeId(item.id);
-      if (itemId && (itemId === exIdNorm || itemId === exSlugNorm)) return true;
-      return false;
-    });
-
-    if (inItems) return true;
+    if (Array.isArray(rawItems)) {
+      return rawItems.some((item: any) => {
+        const itemExId = normalizeId(item.exerciseId);
+        if (itemExId && itemExId === exIdNorm) return true;
+        const itemSlug = (item.exerciseSlug || '').toLowerCase().trim();
+        if (itemSlug && itemSlug === exSlugNorm) return true;
+        const itemId = normalizeId(item.id);
+        if (itemId && (itemId === exIdNorm || itemId === exSlugNorm)) return true;
+        return false;
+      });
+    }
 
     if (ex.collections && ex.collections.some(cTitle => cTitle.toLowerCase().trim() === col.title.toLowerCase().trim())) {
       return true;
@@ -378,6 +379,25 @@ export const TeacherExercisesView: React.FC = () => {
 
     return false;
   };
+
+  // Colecciones ordenadas alfabéticamente para el filtro de la lista
+  const sortedCollectionsForFilter = useMemo(() => {
+    return [...allCollections].sort((a, b) =>
+      (a.title || a.slug).localeCompare(b.title || b.slug, 'es', { sensitivity: 'base' })
+    );
+  }, [allCollections]);
+
+  useEffect(() => {
+    if (collectionFilter.startsWith('TITLE:') && allCollections.length > 0) {
+      const targetTitle = collectionFilter.slice('TITLE:'.length).toLowerCase().trim();
+      const matched = allCollections.find(
+        (c) => (c.title || c.slug).toLowerCase().trim() === targetTitle
+      );
+      if (matched) {
+        setCollectionFilter(matched.id);
+      }
+    }
+  }, [collectionFilter, allCollections]);
 
   // Colecciones ordenadas para selección masiva (asignadas primero, luego alfabético)
   const filteredCollections = useMemo(() => {
@@ -634,6 +654,38 @@ export const TeacherExercisesView: React.FC = () => {
     }
   }, [exerciseIdParam]);
 
+  const matchesDifficultyFilter = (e: Exercise): boolean => {
+    if (difficultyFilter === 'ALL') return true;
+    if (difficultyFilter === 'UNASSIGNED') {
+      return e.difficulty === null || e.difficulty === undefined;
+    }
+    const targetLevel = parseInt(difficultyFilter, 10);
+    return getDifficultyLevel(e.difficulty) === targetLevel;
+  };
+
+  const matchesCollectionFilter = (e: Exercise): boolean => {
+    if (collectionFilter === 'ALL') return true;
+    if (collectionFilter === 'UNASSIGNED') {
+      if (allCollections.length > 0) {
+        return !allCollections.some((col) => isExerciseInCollection(e, col));
+      }
+      return !e.collections || e.collections.length === 0;
+    }
+    if (collectionFilter.startsWith('TITLE:')) {
+      const targetTitle = collectionFilter.slice('TITLE:'.length).toLowerCase().trim();
+      const matchedCol = allCollections.find(
+        (c) => (c.title || c.slug).toLowerCase().trim() === targetTitle
+      );
+      if (matchedCol) {
+        return isExerciseInCollection(e, matchedCol);
+      }
+      return Boolean(e.collections && e.collections.some((c) => c.toLowerCase().trim() === targetTitle));
+    }
+    const targetCol = allCollections.find((col) => col.id === collectionFilter);
+    if (!targetCol) return true;
+    return isExerciseInCollection(e, targetCol);
+  };
+
   // Filter and sort exercises
   const filteredExercises = useMemo(() => {
     let result = exercises;
@@ -653,14 +705,14 @@ export const TeacherExercisesView: React.FC = () => {
       result = result.filter((e) => parsedTagExpr.evaluate!(e.tags || []));
     }
 
-    // 3. Filtrado por dificultad
+    // 3. Filtrado por colección
+    if (collectionFilter !== 'ALL') {
+      result = result.filter(matchesCollectionFilter);
+    }
+
+    // 4. Filtrado por dificultad
     if (difficultyFilter !== 'ALL') {
-      if (difficultyFilter === 'UNASSIGNED') {
-        result = result.filter((e) => e.difficulty === null || e.difficulty === undefined);
-      } else {
-        const targetLevel = parseInt(difficultyFilter, 10);
-        result = result.filter((e) => getDifficultyLevel(e.difficulty) === targetLevel);
-      }
+      result = result.filter(matchesDifficultyFilter);
     }
 
     return [...result].sort((a, b) => {
@@ -689,7 +741,7 @@ export const TeacherExercisesView: React.FC = () => {
       if (valA > valB) return sortDir === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [exercises, searchTerm, isTagExprActive, parsedTagExpr, difficultyFilter, sortKey, sortDir]);
+  }, [exercises, searchTerm, isTagExprActive, parsedTagExpr, collectionFilter, allCollections, difficultyFilter, sortKey, sortDir]);
 
   // Cantidad de ejercicios que coinciden con los criterios actuales
   const matchingCount = useMemo(() => {
@@ -698,11 +750,13 @@ export const TeacherExercisesView: React.FC = () => {
       if (!parsedTagExpr.evaluate!(e.tags || [])) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        return e.title.toLowerCase().includes(q) || e.slug.toLowerCase().includes(q);
+        if (!e.title.toLowerCase().includes(q) && !e.slug.toLowerCase().includes(q)) return false;
       }
+      if (!matchesCollectionFilter(e)) return false;
+      if (!matchesDifficultyFilter(e)) return false;
       return true;
     }).length;
-  }, [exercises, isTagExprActive, parsedTagExpr, searchTerm]);
+  }, [exercises, isTagExprActive, parsedTagExpr, searchTerm, collectionFilter, allCollections, difficultyFilter]);
 
   // Selección automática cuando la expresión de etiquetas es válida
   useEffect(() => {
@@ -716,6 +770,8 @@ export const TeacherExercisesView: React.FC = () => {
             continue;
           }
         }
+        if (!matchesCollectionFilter(e)) continue;
+        if (!matchesDifficultyFilter(e)) continue;
         matchingIds.add(e.id);
       }
       lastAppliedTagExprRef.current = tagExpression;
@@ -726,7 +782,7 @@ export const TeacherExercisesView: React.FC = () => {
         setSelectedExerciseIds(new Set());
       }
     }
-  }, [tagExpression, isTagExprActive, parsedTagExpr, exercises, searchTerm]);
+  }, [tagExpression, isTagExprActive, parsedTagExpr, exercises, searchTerm, collectionFilter, allCollections, difficultyFilter]);
 
   // Exercises list for navigation
   const navigationExercises = useMemo(() => {
@@ -1895,13 +1951,14 @@ export const TeacherExercisesView: React.FC = () => {
             gap: '1rem',
             flexWrap: 'wrap',
           }}>
-            <div style={{ display: 'flex', gap: '1rem', flex: '1 1 500px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '0.75rem', flex: '1 1 500px', flexWrap: 'wrap', alignItems: 'center' }}>
               {/* 1. Búsqueda Textual */}
-              <div style={{ position: 'relative', flex: '1 1 220px' }}>
-                <Search size={18} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+              <div style={{ position: 'relative', flex: '1 1 200px' }}>
+                <Search size={18} aria-hidden="true" style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                 <input
                   type="text"
                   placeholder="Buscar por título o identificador (slug)..."
+                  aria-label="Buscar por título o identificador"
                   value={searchTerm}
                   onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                   className="input-field"
@@ -1913,18 +1970,20 @@ export const TeacherExercisesView: React.FC = () => {
                     onClick={() => { setSearchTerm(''); setPage(1); }}
                     style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '0.25rem' }}
                     title="Limpiar búsqueda textual"
+                    aria-label="Limpiar búsqueda textual"
                   >
-                    <X size={14} />
+                    <X size={14} aria-hidden="true" />
                   </button>
                 )}
               </div>
 
               {/* 2. Selección por Etiquetas */}
-              <div style={{ position: 'relative', flex: '1 1 280px' }}>
-                <TagIcon size={18} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: tagExpression.trim() ? (parsedTagExpr.isValid ? '#2563eb' : '#dc2626') : '#94a3b8' }} />
+              <div style={{ position: 'relative', flex: '1 1 230px' }}>
+                <TagIcon size={18} aria-hidden="true" style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: tagExpression.trim() ? (parsedTagExpr.isValid ? '#2563eb' : '#dc2626') : '#94a3b8' }} />
                 <input
                   type="text"
                   placeholder="Selección por etiquetas: ej. (strings && arrays) || !variables"
+                  aria-label="Selección por etiquetas"
                   value={tagExpression}
                   onChange={(e) => { setTagExpression(e.target.value); setPage(1); }}
                   className="input-field"
@@ -1944,13 +2003,45 @@ export const TeacherExercisesView: React.FC = () => {
                     onClick={() => { setTagExpression(''); setPage(1); }}
                     style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '0.25rem' }}
                     title="Limpiar expresión de etiquetas"
+                    aria-label="Limpiar expresión de etiquetas"
                   >
-                    <X size={14} />
+                    <X size={14} aria-hidden="true" />
                   </button>
                 )}
               </div>
 
-              {/* 3. Filtro de Dificultad */}
+              {/* 3. Filtro de Colección */}
+              <div style={{ flex: '0 0 auto' }}>
+                <select
+                  value={collectionFilter}
+                  onChange={(e) => { setCollectionFilter(e.target.value); setPage(1); }}
+                  className="input-field"
+                  style={{
+                    height: '38px',
+                    fontSize: '0.875rem',
+                    minWidth: '160px',
+                    maxWidth: '240px',
+                    cursor: 'pointer',
+                    backgroundColor: collectionFilter !== 'ALL' ? '#eff6ff' : '#ffffff',
+                    borderColor: collectionFilter !== 'ALL' ? '#3b82f6' : undefined,
+                    fontWeight: collectionFilter !== 'ALL' ? 600 : 400,
+                    color: collectionFilter !== 'ALL' ? '#1d4ed8' : '#334155',
+                    textOverflow: 'ellipsis',
+                  }}
+                  title="Filtrar por colección"
+                  aria-label="Filtrar por colección"
+                >
+                  <option value="ALL">Colección: Todas</option>
+                  {sortedCollectionsForFilter.map((col) => (
+                    <option key={col.id} value={col.id}>
+                      {col.title}
+                    </option>
+                  ))}
+                  <option value="UNASSIGNED">Sin colección</option>
+                </select>
+              </div>
+
+              {/* 4. Filtro de Dificultad */}
               <div style={{ flex: '0 0 auto' }}>
                 <select
                   value={difficultyFilter}
@@ -1967,6 +2058,7 @@ export const TeacherExercisesView: React.FC = () => {
                     color: difficultyFilter !== 'ALL' ? '#1d4ed8' : '#334155',
                   }}
                   title="Filtrar por dificultad"
+                  aria-label="Filtrar por dificultad"
                 >
                   <option value="ALL">Dificultad: Todas</option>
                   <option value="1">Nivel 1 (0 – 2)</option>
@@ -2149,15 +2241,38 @@ export const TeacherExercisesView: React.FC = () => {
                         <td style={{ padding: '0.875rem 1.25rem', color: '#64748b' }}>
                           {ex.collections && ex.collections.length > 0 ? (
                             <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                              {ex.collections.map((col, idx) => (
-                                <span
-                                  key={idx}
-                                  className="badge badge-secondary"
-                                  style={{ fontSize: '0.75rem' }}
-                                >
-                                  📚 {col}
-                                </span>
-                              ))}
+                              {ex.collections.map((col, idx) => {
+                                const matchedCol = allCollections.find(
+                                  (c) => (c.title || c.slug).toLowerCase().trim() === col.toLowerCase().trim() && isExerciseInCollection(ex, c)
+                                ) || allCollections.find(
+                                  (c) => (c.title || c.slug).toLowerCase().trim() === col.toLowerCase().trim()
+                                );
+                                const filterVal = matchedCol ? matchedCol.id : `TITLE:${col}`;
+                                const isActiveColFilter = collectionFilter === filterVal;
+                                return (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => {
+                                      setCollectionFilter((prev) => (prev === filterVal ? 'ALL' : filterVal));
+                                      setPage(1);
+                                    }}
+                                    aria-pressed={isActiveColFilter}
+                                    title={isActiveColFilter ? 'Quitar filtro de colección' : `Filtrar por colección: ${col}`}
+                                    className="badge"
+                                    style={{
+                                      fontSize: '0.75rem',
+                                      cursor: 'pointer',
+                                      backgroundColor: isActiveColFilter ? '#eff6ff' : '#f1f5f9',
+                                      color: isActiveColFilter ? '#1d4ed8' : '#334155',
+                                      border: isActiveColFilter ? '1px solid #3b82f6' : '1px solid #e2e8f0',
+                                      transition: 'all 0.15s ease',
+                                    }}
+                                  >
+                                    <span aria-hidden="true">📚 </span>{col}
+                                  </button>
+                                );
+                              })}
                             </div>
                           ) : (
                             <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.8125rem' }}>Ninguna</span>

@@ -870,5 +870,99 @@ export interface StudentExportResult {
   message: string;
 }
 
+export interface GradingExerciseColumn {
+  exerciseId: string;
+  exerciseSlug: string;
+  exerciseTitle: string;
+  orderIndex: number;
+  weight: number;
+  configuredTotalTests: number;
+  averageGrade: number;
+}
+
+export interface GradingCell {
+  exerciseId: string;
+  latestSubmissionId: string | null;
+  latestSubmittedAt: string | null;
+  attemptNumber: number | null;
+  language: string | null;
+  submissionStatus: string | null;
+  evaluationStatus: string | null;
+  compileSuccess: boolean | null;
+  testsPassed: number;
+  totalTests: number;
+  submissionCount: number;
+  previewCount: number;
+  autoGrade: number;
+  manualGrade: number | null;
+  effectiveGrade: number;
+}
+
+export interface GradingStudentRow {
+  studentId: string;
+  username: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  cells: Record<string, GradingCell>;
+  averageGrade: number;
+}
+
+export interface CollectionGradingMatrix {
+  spaceId: string;
+  spaceName: string;
+  collectionId: string;
+  collectionTitle: string;
+  collectionSlug: string;
+  examMode: boolean;
+  exercises: GradingExerciseColumn[];
+  students: GradingStudentRow[];
+  totalAverageGrade: number;
+}
+
+export interface TimelineTestResult {
+  testId: string;
+  testName: string;
+  isPublic: boolean;
+  status: string;
+  durationMs: number;
+  input?: string | null;
+  expectedOutput?: string | null;
+  actualOutput?: string | null;
+  stderr?: string | null;
+}
+
+export interface TimelineEvent {
+  id: string;
+  eventType: 'SUBMISSION' | 'PREVIEW';
+  createdAt: string;
+  sequenceNumber: number | null;
+  language: string | null;
+  sourceCode: string | null;
+  submissionStatus: string | null;
+  evaluationStatus: string | null;
+  compileSuccess: boolean | null;
+  compileStdout: string | null;
+  compileStderr: string | null;
+  testsPassed: number;
+  totalTests: number;
+  autoGrade: number | null;
+  testResults: TimelineTestResult[];
+}
+
+export interface StudentExerciseTimeline {
+  studentId: string;
+  studentName: string;
+  studentUsername: string;
+  exerciseId: string;
+  exerciseTitle: string;
+  exerciseSlug: string;
+  currentWorkspaceCode: string | null;
+  currentWorkspaceLanguage: string | null;
+  currentWorkspaceUpdatedAt: string | null;
+  events: TimelineEvent[];
+  latestSubmissionIndex: number;
+}
+
+
 
 

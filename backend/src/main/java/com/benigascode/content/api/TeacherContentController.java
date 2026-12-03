@@ -61,8 +61,10 @@ public class TeacherContentController {
     }
 
     @GetMapping("/exercises")
-    public ResponseEntity<List<ExerciseDTO>> listExercises(@RequestParam(required = false) String search) {
-        return ResponseEntity.ok(contentService.listTeacherExercises(search));
+    public ResponseEntity<List<ExerciseDTO>> listExercises(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) UUID collectionId) {
+        return ResponseEntity.ok(contentService.listTeacherExercises(search, collectionId));
     }
 
     @GetMapping("/exercises/{id}")

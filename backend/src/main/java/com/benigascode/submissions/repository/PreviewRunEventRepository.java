@@ -25,6 +25,15 @@ public interface PreviewRunEventRepository extends JpaRepository<PreviewRunEvent
             @Param("to") Instant to
     );
 
+    @Query("SELECT p FROM PreviewRunEvent p WHERE p.student.id = :studentId " +
+           "AND (p.exerciseId = :exerciseId OR (:slug IS NOT NULL AND LOWER(p.exerciseSlug) = LOWER(:slug))) " +
+           "ORDER BY p.createdAt ASC")
+    List<PreviewRunEvent> findByStudentAndExerciseOrderByCreatedAtAsc(
+            @Param("studentId") UUID studentId,
+            @Param("exerciseId") UUID exerciseId,
+            @Param("slug") String slug
+    );
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE PreviewRunEvent p SET p.exerciseSlug = :slug, p.exerciseId = NULL WHERE p.exerciseId = :exerciseId")
     int detachExerciseBeforeDelete(@Param("exerciseId") UUID exerciseId, @Param("slug") String slug);

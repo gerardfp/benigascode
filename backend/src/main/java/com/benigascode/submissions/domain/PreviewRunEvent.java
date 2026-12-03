@@ -36,6 +36,21 @@ public class PreviewRunEvent {
     @Column(name = "status", nullable = false, length = 20)
     private String status = "FAILED"; // PASSED, PARTIAL, FAILED, UNKNOWN
 
+    @Column(name = "source_code", columnDefinition = "TEXT")
+    private String sourceCode;
+
+    @Column(name = "language", length = 50)
+    private String language;
+
+    @Column(name = "compile_stdout", columnDefinition = "TEXT")
+    private String compileStdout;
+
+    @Column(name = "compile_stderr", columnDefinition = "TEXT")
+    private String compileStderr;
+
+    @Column(name = "test_results_json", columnDefinition = "TEXT")
+    private String testResultsJson;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -43,6 +58,11 @@ public class PreviewRunEvent {
     }
 
     public PreviewRunEvent(User student, UUID exerciseId, String exerciseSlug, boolean compileSuccess, int testsPassed, int totalTests, String status, Instant createdAt) {
+        this(student, exerciseId, exerciseSlug, compileSuccess, testsPassed, totalTests, status, null, null, null, null, null, createdAt);
+    }
+
+    public PreviewRunEvent(User student, UUID exerciseId, String exerciseSlug, boolean compileSuccess, int testsPassed, int totalTests, String status,
+                           String sourceCode, String language, String compileStdout, String compileStderr, String testResultsJson, Instant createdAt) {
         this.student = student;
         this.exerciseId = exerciseId;
         this.exerciseSlug = exerciseSlug;
@@ -50,6 +70,11 @@ public class PreviewRunEvent {
         this.testsPassed = testsPassed;
         this.totalTests = totalTests;
         this.status = status != null ? status : "FAILED";
+        this.sourceCode = sourceCode;
+        this.language = language;
+        this.compileStdout = compileStdout;
+        this.compileStderr = compileStderr;
+        this.testResultsJson = testResultsJson;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
     }
 
@@ -99,6 +124,26 @@ public class PreviewRunEvent {
 
     public String getStatus() {
         return status;
+    }
+
+    public String getSourceCode() {
+        return sourceCode;
+    }
+
+    public String getLanguage() {
+        return language;
+    }
+
+    public String getCompileStdout() {
+        return compileStdout;
+    }
+
+    public String getCompileStderr() {
+        return compileStderr;
+    }
+
+    public String getTestResultsJson() {
+        return testResultsJson;
     }
 
     public Instant getCreatedAt() {

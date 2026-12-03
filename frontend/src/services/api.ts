@@ -1,4 +1,4 @@
-import { User, Collection, Exercise, PublicTest, Activity, Course, Group, Submission, Evaluation, PreviewRunResult, GitRepository, GitHubRepo, GitHubConfig, GitHubUserProfile, DeployKey, StudentWorkspace, StudentProgress, AssetDTO, TeacherExerciseDetail, SaveExerciseRequest, TeacherCollectionDetail, SaveCollectionRequest, CollectionProgressDTO, StudentInsightsDTO, TeacherInsightsDTO, TeacherSpaceActivityInsightsDTO, TeacherSubmissionItem, TeacherSubmissionDetail, InvitationCode, ValidateInvitationResponse, TeacherStudent, CatalogConflictStrategy, CatalogImportRequest, CatalogImportPreviewDTO, CatalogImportResultDTO, CatalogExportPushRequest, CatalogExportPushResultDTO, CourseCollectionDTO, AuthorizedTeacherDTO, Tag, StudentTag, TeachingSpace, ContextPreviewDTO, BulkCreateStudentItem, BulkCreateStudentResponse, BulkAddTeacherResponse, ExerciseTag, ValidateSolutionsRequest, ValidateSolutionsResponse, GenerateTestOutputsRequest, GenerateTestOutputsResponse, StudentExportSummary, StudentExportPushRequest, StudentExportResult } from '../types';
+import { User, Collection, Exercise, PublicTest, Activity, Course, Group, Submission, Evaluation, PreviewRunResult, GitRepository, GitHubRepo, GitHubConfig, GitHubUserProfile, DeployKey, StudentWorkspace, StudentProgress, AssetDTO, TeacherExerciseDetail, SaveExerciseRequest, TeacherCollectionDetail, SaveCollectionRequest, CollectionProgressDTO, StudentInsightsDTO, TeacherInsightsDTO, TeacherSpaceActivityInsightsDTO, TeacherSubmissionItem, TeacherSubmissionDetail, InvitationCode, ValidateInvitationResponse, TeacherStudent, CatalogConflictStrategy, CatalogImportRequest, CatalogImportPreviewDTO, CatalogImportResultDTO, CatalogExportPushRequest, CatalogExportPushResultDTO, CourseCollectionDTO, AuthorizedTeacherDTO, Tag, StudentTag, TeachingSpace, ContextPreviewDTO, BulkCreateStudentItem, BulkCreateStudentResponse, BulkAddTeacherResponse, ExerciseTag, ValidateSolutionsRequest, ValidateSolutionsResponse, GenerateTestOutputsRequest, GenerateTestOutputsResponse, StudentExportSummary, StudentExportPushRequest, StudentExportResult, CollectionGradingMatrix, StudentExerciseTimeline } from '../types';
 
 
 
@@ -412,8 +412,13 @@ export const api = {
     request<void>(`/teacher/github/repository/${id}`, { method: 'DELETE' }),
 
   // Teacher - Ejercicios & Colecciones CRUD (Web-First)
-  teacherGetExercises: (): Promise<Exercise[]> =>
-    request<Exercise[]>('/teacher/exercises'),
+  teacherGetExercises: (params?: { search?: string; collectionId?: string }): Promise<Exercise[]> => {
+    const query = new URLSearchParams();
+    if (params?.search) query.set('search', params.search);
+    if (params?.collectionId) query.set('collectionId', params.collectionId);
+    const qs = query.toString();
+    return request<Exercise[]>(`/teacher/exercises${qs ? `?${qs}` : ''}`);
+  },
 
   teacherGetExercise: (id: string): Promise<TeacherExerciseDetail> =>
     request<TeacherExerciseDetail>(`/teacher/exercises/${id}`),
@@ -877,6 +882,51 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+
+  // ==================== PROFESOR - CALIFICACIÓN DE COLECCIONES ====================
+  getCollectionGradingMatrix: (spaceId: string, collectionId: string): Promise<CollectionGradingMatrix> =>
+    request<CollectionGradingMatrix>(`/teacher/grading/spaces/${spaceId}/collections/${collectionId}`),
+
+  updateCollectionGradingWeights: (
+    spaceId: string,
+    collectionId: string,
+    weights: Record<string, number>
+  ): Promise<CollectionGradingMatrix> =>
+    request<CollectionGradingMatrix>(`/teacher/grading/spaces/${spaceId}/collections/${collectionId}/weights`, {
+      method: 'PUT',
+      body: JSON.stringify({ weights }),
+    }),
+
+  setManualExerciseGrade: (
+    spaceId: string,
+    collectionId: string,
+    studentId: string,
+    exerciseId: string,
+    manualGrade: number | null
+  ): Promise<void> =>
+    request<void>(
+      `/teacher/grading/spaces/${spaceId}/collections/${collectionId}/students/${studentId}/exercises/${exerciseId}/grade`,
+      {
+        method: manualGrade === null ? 'DELETE' : 'PUT',
+        body: manualGrade === null ? undefined : JSON.stringify({ manualGrade }),
+      }
+    ),
+
+  bulkReevaluateCollectionGrading: (
+    spaceId: string,
+    collectionId: string,
+    params?: { studentId?: string; exerciseId?: string }
+  ): Promise<{ queuedCount: number; submissionIds: string[] }> =>
+    request<{ queuedCount: number; submissionIds: string[] }>(
+      `/teacher/grading/spaces/${spaceId}/collections/${collectionId}/reevaluate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(params || {}),
+      }
+    ),
+
+  getStudentExerciseTimeline: (studentId: string, exerciseId: string): Promise<StudentExerciseTimeline> =>
+    request<StudentExerciseTimeline>(`/teacher/grading/students/${studentId}/exercises/${exerciseId}/timeline`),
 };
 
 

@@ -679,10 +679,19 @@ public class ContentService {
 
     @Transactional(readOnly = true)
     public List<ExerciseDTO> listTeacherExercises(String search) {
+        return listTeacherExercises(search, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExerciseDTO> listTeacherExercises(String search, UUID collectionId) {
         List<Exercise> all = exerciseRepository.findAll();
         List<ExerciseDTO> result = new ArrayList<>();
 
-        Map<String, List<String>> exerciseSlugToCollections = new HashMap<>();
+        Map<UUID, Set<String>> exerciseIdToCollections = new HashMap<>();
+        Map<String, Set<String>> exerciseSlugToCollections = new HashMap<>();
+        Map<UUID, Set<UUID>> exerciseIdToCollectionIds = new HashMap<>();
+        Map<String, Set<UUID>> exerciseSlugToCollectionIds = new HashMap<>();
+
         List<Collection> allCollections = collectionRepository.findAll();
         for (Collection c : allCollections) {
             Optional<CollectionVersion> latestCv = collectionVersionRepository.findLatestByCollectionId(c.getId());
@@ -694,9 +703,26 @@ public class ContentService {
                         JsonNode arr = objectMapper.readTree(cv.getItems());
                         if (arr.isArray()) {
                             for (JsonNode it : arr) {
+                                if (it.hasNonNull("exerciseId")) {
+                                    try {
+                                        UUID itemExId = UUID.fromString(it.path("exerciseId").asText());
+                                        exerciseIdToCollections.computeIfAbsent(itemExId, k -> new LinkedHashSet<>()).add(colTitle);
+                                        exerciseIdToCollectionIds.computeIfAbsent(itemExId, k -> new HashSet<>()).add(c.getId());
+                                    } catch (Exception ignored) {}
+                                }
                                 String exSlug = it.path("id").asText();
                                 if (exSlug != null && !exSlug.isBlank()) {
-                                    exerciseSlugToCollections.computeIfAbsent(exSlug.toLowerCase(), k -> new ArrayList<>()).add(colTitle);
+                                    String normSlug = exSlug.toLowerCase();
+                                    exerciseSlugToCollections.computeIfAbsent(normSlug, k -> new LinkedHashSet<>()).add(colTitle);
+                                    exerciseSlugToCollectionIds.computeIfAbsent(normSlug, k -> new HashSet<>()).add(c.getId());
+                                }
+                                if (it.hasNonNull("exerciseSlug")) {
+                                    String extraSlug = it.path("exerciseSlug").asText();
+                                    if (extraSlug != null && !extraSlug.isBlank()) {
+                                        String normExtra = extraSlug.toLowerCase();
+                                        exerciseSlugToCollections.computeIfAbsent(normExtra, k -> new LinkedHashSet<>()).add(colTitle);
+                                        exerciseSlugToCollectionIds.computeIfAbsent(normExtra, k -> new HashSet<>()).add(c.getId());
+                                    }
                                 }
                             }
                         }
@@ -708,19 +734,31 @@ public class ContentService {
         Set<UUID> draftExerciseIds = new HashSet<>(exerciseDraftRepository.findAllExerciseIdsWithDraft());
 
         for (Exercise ex : all) {
+            String normExSlug = ex.getSlug() != null ? ex.getSlug().toLowerCase() : "";
+            if (collectionId != null) {
+                boolean inById = exerciseIdToCollectionIds.getOrDefault(ex.getId(), Set.of()).contains(collectionId);
+                boolean inBySlug = exerciseSlugToCollectionIds.getOrDefault(normExSlug, Set.of()).contains(collectionId);
+                if (!inById && !inBySlug) {
+                    continue;
+                }
+            }
+
             Optional<ExerciseVersion> latest = exerciseVersionRepository.findLatestByExerciseId(ex.getId());
             if (latest.isPresent()) {
                 ExerciseVersion ev = latest.get();
                 if (search == null || search.isBlank()
                         || ev.getTitle().toLowerCase().contains(search.toLowerCase())
-                        || ex.getSlug().toLowerCase().contains(search.toLowerCase())) {
+                        || normExSlug.contains(search.toLowerCase())) {
                     List<String> tagsList = List.of();
                     if (ev.getTags() != null && !ev.getTags().isBlank()) {
                         try {
                             tagsList = objectMapper.readValue(ev.getTags(), new TypeReference<List<String>>() {});
                         } catch (Exception ignored) {}
                     }
-                    List<String> collections = exerciseSlugToCollections.getOrDefault(ex.getSlug().toLowerCase(), new ArrayList<>());
+                    Set<String> mergedCols = new LinkedHashSet<>();
+                    mergedCols.addAll(exerciseIdToCollections.getOrDefault(ex.getId(), Set.of()));
+                    mergedCols.addAll(exerciseSlugToCollections.getOrDefault(normExSlug, Set.of()));
+                    List<String> collections = new ArrayList<>(mergedCols);
                     collections.sort(String.CASE_INSENSITIVE_ORDER);
 
                     boolean hasDraft = draftExerciseIds.contains(ex.getId());

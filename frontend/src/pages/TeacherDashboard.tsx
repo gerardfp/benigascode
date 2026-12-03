@@ -135,6 +135,15 @@ export const TeacherDashboard: React.FC = () => {
           </Link>
         </div>
 
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }}>
+          <h2 style={{ fontSize: '1.125rem', fontWeight: 700, margin: '0 0 1rem 0', color: '#1e40af' }}>
+            🎓 Calificaciones
+          </h2>
+          <Link to="/teacher/grading" className="btn-primary" style={{ textDecoration: 'none', backgroundColor: '#2563eb', textAlign: 'center', fontSize: '0.8125rem' }}>
+            Calificar Colecciones &rarr;
+          </Link>
+        </div>
+
         <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', backgroundColor: '#fffbeb', borderColor: '#fde68a' }}>
           <div>
             <h2 style={{ fontSize: '1.125rem', fontWeight: 700, margin: '0 0 0.25rem 0', color: '#92400e' }}>

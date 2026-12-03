@@ -4,6 +4,8 @@ import com.benigascode.activities.domain.Activity;
 import com.benigascode.activities.domain.ActivityVersion;
 import com.benigascode.content.domain.Exercise;
 import com.benigascode.content.domain.ExerciseVersion;
+import com.benigascode.content.repository.ExerciseRepository;
+import com.benigascode.content.repository.ExerciseVersionRepository;
 import com.benigascode.evaluation.domain.Evaluation;
 import com.benigascode.evaluation.domain.EvaluationJob;
 import com.benigascode.evaluation.dto.ClaimJobResponse;
@@ -54,6 +56,10 @@ class EvaluationServiceTest {
     private TeachingSpaceRepository teachingSpaceRepository;
     @Mock
     private StudentProgressService studentProgressService;
+    @Mock
+    private ExerciseRepository exerciseRepository;
+    @Mock
+    private ExerciseVersionRepository exerciseVersionRepository;
     @Mock
     private ObjectMapper objectMapper;
 
@@ -164,6 +170,35 @@ class EvaluationServiceTest {
         evaluationService.recordJobResult(job.getId(), resultReq);
 
         verify(evaluationRepository, never()).save(any());
+    }
+
+    @Test
+    void reevaluate_UpdatesSubmissionToLatestExerciseVersionAndRequeuesJob() {
+        Exercise exercise = exerciseVersion.getExercise();
+        ExerciseVersion newerVersion = new ExerciseVersion();
+        newerVersion.setId(UUID.randomUUID());
+        newerVersion.setExercise(exercise);
+        newerVersion.setVersionNumber(2);
+        newerVersion.setContentHash("new-hash-v2");
+
+        job.setStatus("FINISHED");
+        job.setAttempts(2);
+
+        when(submissionRepository.findById(submission.getId())).thenReturn(Optional.of(submission));
+        when(exerciseVersionRepository.findLatestByExerciseId(exercise.getId())).thenReturn(Optional.of(newerVersion));
+        when(evaluationJobRepository.findBySubmissionId(submission.getId())).thenReturn(Optional.of(job));
+        when(evaluationRepository.findLatestBySubmissionId(submission.getId())).thenReturn(Optional.empty());
+
+        evaluationService.reevaluate(submission.getId(), "COLLECTION_GRADING_REEVALUATE", teacher);
+
+        assertEquals(newerVersion, submission.getExerciseVersion());
+        assertEquals("new-hash-v2", submission.getTestsHash());
+        assertEquals("QUEUED", submission.getStatus());
+        assertEquals("QUEUED", job.getStatus());
+        assertEquals(0, job.getAttempts());
+        assertEquals(10, job.getPriority());
+        verify(evaluationJobRepository).save(job);
+        verify(submissionRepository).save(submission);
     }
 }
 

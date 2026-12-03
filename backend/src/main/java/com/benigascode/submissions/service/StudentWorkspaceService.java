@@ -18,6 +18,7 @@ import com.benigascode.submissions.dto.SaveWorkspaceRequest;
 import com.benigascode.submissions.dto.StudentWorkspaceDTO;
 import com.benigascode.submissions.repository.PreviewRunEventRepository;
 import com.benigascode.submissions.repository.StudentWorkspaceRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,13 +35,23 @@ public class StudentWorkspaceService {
     private final ExerciseVersionRepository exerciseVersionRepository;
     private final ContentService contentService;
     private final ExamAccessService examAccessService;
+    private final ObjectMapper objectMapper;
 
     public StudentWorkspaceService(StudentWorkspaceRepository workspaceRepository,
                                    ExerciseRepository exerciseRepository,
                                    ExerciseVersionRepository exerciseVersionRepository,
                                    ContentService contentService,
                                    ExamAccessService examAccessService) {
-        this(workspaceRepository, null, exerciseRepository, exerciseVersionRepository, contentService, examAccessService);
+        this(workspaceRepository, null, exerciseRepository, exerciseVersionRepository, contentService, examAccessService, new ObjectMapper());
+    }
+
+    public StudentWorkspaceService(StudentWorkspaceRepository workspaceRepository,
+                                   PreviewRunEventRepository previewRunEventRepository,
+                                   ExerciseRepository exerciseRepository,
+                                   ExerciseVersionRepository exerciseVersionRepository,
+                                   ContentService contentService,
+                                   ExamAccessService examAccessService) {
+        this(workspaceRepository, previewRunEventRepository, exerciseRepository, exerciseVersionRepository, contentService, examAccessService, new ObjectMapper());
     }
 
     @Autowired
@@ -49,13 +60,15 @@ public class StudentWorkspaceService {
                                    ExerciseRepository exerciseRepository,
                                    ExerciseVersionRepository exerciseVersionRepository,
                                    ContentService contentService,
-                                   ExamAccessService examAccessService) {
+                                   ExamAccessService examAccessService,
+                                   ObjectMapper objectMapper) {
         this.workspaceRepository = workspaceRepository;
         this.previewRunEventRepository = previewRunEventRepository;
         this.exerciseRepository = exerciseRepository;
         this.exerciseVersionRepository = exerciseVersionRepository;
         this.contentService = contentService;
         this.examAccessService = examAccessService;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
     }
 
     private Exercise resolveExercise(UUID idOrVersionId) {
@@ -90,6 +103,14 @@ public class StudentWorkspaceService {
             String status = response != null
                     ? PreviewRunEvent.computeStatus(compileSuccess, testsPassed, totalTests)
                     : "UNKNOWN";
+            String detectedLang = request != null ? LanguageDetector.detect(request.sourceCode(), request.language()) : null;
+            String testResultsJson = null;
+            if (response != null && response.testResults() != null && !response.testResults().isEmpty()) {
+                try {
+                    testResultsJson = objectMapper.writeValueAsString(response.testResults());
+                } catch (Exception ignored) {
+                }
+            }
             previewRunEventRepository.save(new PreviewRunEvent(
                     student,
                     exercise.getId(),
@@ -98,6 +119,11 @@ public class StudentWorkspaceService {
                     testsPassed,
                     totalTests,
                     status,
+                    request != null ? request.sourceCode() : null,
+                    detectedLang,
+                    response != null ? response.compileStdout() : null,
+                    response != null ? response.compileStderr() : null,
+                    testResultsJson,
                     now
             ));
         }

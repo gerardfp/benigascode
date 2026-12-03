@@ -3,7 +3,10 @@ package com.benigascode.evaluation.service;
 import com.benigascode.activities.domain.ActivityVersion;
 import com.benigascode.common.exception.AccessDeniedException;
 import com.benigascode.common.exception.ResourceNotFoundException;
+import com.benigascode.content.domain.Exercise;
 import com.benigascode.content.domain.ExerciseVersion;
+import com.benigascode.content.repository.ExerciseRepository;
+import com.benigascode.content.repository.ExerciseVersionRepository;
 import com.benigascode.content.service.ExamAccessService;
 import com.benigascode.evaluation.domain.Evaluation;
 import com.benigascode.evaluation.domain.EvaluationJob;
@@ -55,6 +58,8 @@ public class EvaluationService {
     private final TeachingSpaceRepository teachingSpaceRepository;
     private final StudentProgressService studentProgressService;
     private final ExamAccessService examAccessService;
+    private final ExerciseRepository exerciseRepository;
+    private final ExerciseVersionRepository exerciseVersionRepository;
     private final ObjectMapper objectMapper;
 
     public EvaluationService(EvaluationJobRepository evaluationJobRepository,
@@ -66,6 +71,23 @@ public class EvaluationService {
                              StudentProgressService studentProgressService,
                              ExamAccessService examAccessService,
                              ObjectMapper objectMapper) {
+        this(evaluationJobRepository, evaluationRepository, testResultRepository, submissionRepository,
+                attemptLedgerRepository, teachingSpaceRepository, studentProgressService, examAccessService,
+                null, null, objectMapper);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public EvaluationService(EvaluationJobRepository evaluationJobRepository,
+                             EvaluationRepository evaluationRepository,
+                             TestResultRepository testResultRepository,
+                             SubmissionRepository submissionRepository,
+                             AttemptLedgerRepository attemptLedgerRepository,
+                             TeachingSpaceRepository teachingSpaceRepository,
+                             StudentProgressService studentProgressService,
+                             ExamAccessService examAccessService,
+                             ExerciseRepository exerciseRepository,
+                             ExerciseVersionRepository exerciseVersionRepository,
+                             ObjectMapper objectMapper) {
         this.evaluationJobRepository = evaluationJobRepository;
         this.evaluationRepository = evaluationRepository;
         this.testResultRepository = testResultRepository;
@@ -74,6 +96,8 @@ public class EvaluationService {
         this.teachingSpaceRepository = teachingSpaceRepository;
         this.studentProgressService = studentProgressService;
         this.examAccessService = examAccessService;
+        this.exerciseRepository = exerciseRepository;
+        this.exerciseVersionRepository = exerciseVersionRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -261,12 +285,28 @@ public class EvaluationService {
             throw new AccessDeniedException("No tienes permisos de profesor para reevaluar esta entrega");
         }
 
+        // Actualizar la versión del ejercicio a la más reciente disponible para aplicar los tests actuales
+        if (exerciseVersionRepository != null) {
+            Exercise exercise = submission.getExerciseVersion() != null ? submission.getExerciseVersion().getExercise() : null;
+            if (exercise == null && exerciseRepository != null && submission.getExerciseSlug() != null && !submission.getExerciseSlug().isBlank()) {
+                exercise = exerciseRepository.findBySlug(submission.getExerciseSlug()).orElse(null);
+            }
+            if (exercise != null) {
+                exerciseVersionRepository.findLatestByExerciseId(exercise.getId()).ifPresent(latestVer -> {
+                    submission.setExerciseVersion(latestVer);
+                    submission.setTestsHash(latestVer.getContentHash());
+                });
+            }
+        }
+
         // Crear nuevo trabajo de evaluación con alta prioridad
         EvaluationJob job = evaluationJobRepository.findBySubmissionId(submissionId)
                 .orElseGet(() -> new EvaluationJob(submission));
 
         job.setStatus("QUEUED");
         job.setPriority(10); // Alta prioridad para reevaluaciones
+        job.setAttempts(0);
+        job.setAvailableAt(Instant.now());
         job.setWorkerId(null);
         job.setLeaseUntil(null);
         evaluationJobRepository.save(job);

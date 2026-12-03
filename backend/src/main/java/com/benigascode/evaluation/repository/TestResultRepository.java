@@ -10,5 +10,7 @@ import java.util.UUID;
 @Repository
 public interface TestResultRepository extends JpaRepository<TestResult, UUID> {
     List<TestResult> findByEvaluationId(UUID evaluationId);
+
+    List<TestResult> findByEvaluationIdIn(java.util.Collection<UUID> evaluationIds);
 }
 

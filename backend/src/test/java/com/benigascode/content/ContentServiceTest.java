@@ -7,6 +7,7 @@ import com.benigascode.content.domain.AccessKey;
 import com.benigascode.content.domain.Collection;
 import com.benigascode.content.domain.CollectionVersion;
 import com.benigascode.content.dto.CollectionDTO;
+import com.benigascode.content.dto.ExerciseDTO;
 import com.benigascode.content.repository.*;
 import com.benigascode.content.service.ContentService;
 import com.benigascode.content.service.ExamAccessService;
@@ -562,6 +563,58 @@ class ContentServiceTest {
 
         List<CollectionDTO> restored = contentService.getMyCollections(student);
         assertEquals(2, restored.size());
+    }
+
+    @Test
+    void listTeacherExercises_FiltersByCollectionIdAndResolvesByIdOrSlug() {
+        Exercise ex1 = new Exercise("renamed-slug-1");
+        ex1.setId(UUID.randomUUID());
+        ExerciseVersion ev1 = new ExerciseVersion();
+        ev1.setExercise(ex1);
+        ev1.setTitle("Ejercicio A");
+        ev1.setStatement("Statement A");
+        ev1.setVersionNumber(1);
+
+        Exercise ex2 = new Exercise("slug-2");
+        ex2.setId(UUID.randomUUID());
+        ExerciseVersion ev2 = new ExerciseVersion();
+        ev2.setExercise(ex2);
+        ev2.setTitle("Ejercicio B");
+        ev2.setStatement("Statement B");
+        ev2.setVersionNumber(1);
+
+        Exercise ex3 = new Exercise("slug-3");
+        ex3.setId(UUID.randomUUID());
+        ExerciseVersion ev3 = new ExerciseVersion();
+        ev3.setExercise(ex3);
+        ev3.setTitle("Ejercicio C");
+        ev3.setStatement("Statement C");
+        ev3.setVersionNumber(1);
+
+        Collection col1 = new Collection("col-1", "PUBLIC");
+        col1.setId(UUID.randomUUID());
+        CollectionVersion cv1 = new CollectionVersion();
+        cv1.setCollection(col1);
+        cv1.setTitle("Colección 1");
+        cv1.setItems("[{\"type\":\"EXERCISE\",\"id\":\"old-slug-1\",\"exerciseId\":\"" + ex1.getId() + "\"},{\"type\":\"EXERCISE\",\"id\":\"slug-2\"}]");
+
+        when(exerciseRepository.findAll()).thenReturn(List.of(ex1, ex2, ex3));
+        when(exerciseVersionRepository.findLatestByExerciseId(ex1.getId())).thenReturn(Optional.of(ev1));
+        when(exerciseVersionRepository.findLatestByExerciseId(ex2.getId())).thenReturn(Optional.of(ev2));
+        when(exerciseVersionRepository.findLatestByExerciseId(ex3.getId())).thenReturn(Optional.of(ev3));
+        when(collectionRepository.findAll()).thenReturn(List.of(col1));
+        when(collectionVersionRepository.findLatestByCollectionId(col1.getId())).thenReturn(Optional.of(cv1));
+        when(exerciseDraftRepository.findAllExerciseIdsWithDraft()).thenReturn(List.of());
+
+        List<ExerciseDTO> allResult = contentService.listTeacherExercises(null);
+        assertEquals(3, allResult.size());
+        assertEquals(List.of("Colección 1"), allResult.get(0).collections());
+        assertEquals(List.of("Colección 1"), allResult.get(1).collections());
+        assertEquals(List.of(), allResult.get(2).collections());
+
+        List<ExerciseDTO> filteredResult = contentService.listTeacherExercises(null, col1.getId());
+        assertEquals(2, filteredResult.size());
+        assertEquals(List.of("Ejercicio A", "Ejercicio B"), filteredResult.stream().map(ExerciseDTO::title).toList());
     }
 }
 

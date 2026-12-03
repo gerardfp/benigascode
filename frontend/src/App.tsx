@@ -25,6 +25,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { TeacherStudentsView } from './pages/TeacherStudentsView';
 import { TeacherAdminView } from './pages/TeacherAdminView';
 import { TeacherLiveView } from './pages/TeacherLiveView';
+import { TeacherGradingView } from './pages/TeacherGradingView';
 
 const StudentExamStateSync: React.FC<{
   user: User | null;
@@ -384,6 +385,16 @@ export const App: React.FC = () => {
             element={
               user && (user.role === 'TEACHER' || user.role === 'ADMIN') ? (
                 <TeacherSubmissionsView />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
+          />
+          <Route
+            path="/teacher/grading"
+            element={
+              user && (user.role === 'TEACHER' || user.role === 'ADMIN') ? (
+                <TeacherGradingView />
               ) : (
                 <Navigate to="/" replace />
               )
